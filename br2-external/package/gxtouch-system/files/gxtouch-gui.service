@@ -11,6 +11,8 @@ ExecStart=/usr/libexec/gxtouch/gxtouch-gui --run
 ExecStopPost=+/usr/libexec/gxtouch/gxtouch-gui --exited
 Restart=always
 RestartSec=2
+# gui-v2 has nothing to save; a frozen one is killed after 10 s.
+TimeoutStopSec=10
 # Same limit Venus OS applies to gui-v2 (softlimit -d).
 LimitDATA=768M
 

@@ -43,7 +43,11 @@ build=$(cat "$ROOT/build/output/target/etc/gxtouch/build-id")
 boot_hash=$(cat "$IMAGES/boot-files.sha256")
 
 ssh_pi() { ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 "root@$host" "$@"; }
-status() { ssh_pi gxtouch-update --status 2> /dev/null; }
+# Run this build's gxtouch-update on the Pi, not the installed one, so a fix to
+# it works with the update that brings it.
+UPDATER=$ROOT/build/output/target/usr/sbin/gxtouch-update
+NEW=/run/gxtouch-update.new
+status() { ssh_pi "cat > $NEW && sh $NEW --status" < "$UPDATER" 2> /dev/null; }
 get() { sed -n "s/^$1=//p" <<< "$st"; }
 
 st=$(status) || die "cannot reach the Pi at $host, or it runs an image without network updates (flash it by cable once)" 2
@@ -69,8 +73,9 @@ fi
 size=$(stat -L -c %s "$image")
 sha=$(sha256sum < "$image" | cut -d' ' -f1)
 echo "Updating the Pi at $host from build $running to $build (Venus OS $(get venus) now)"
+ssh_pi "cat > $NEW" < "$UPDATER"
 # stdin: zstd skips symbolic links given by name, and rootfs.ext4 is one.
-zstd -q -T0 -c < "$image" | ssh_pi gxtouch-update --install "$sha" "$size" "$build"
+zstd -q -T0 -c < "$image" | ssh_pi sh "$NEW" --install "$sha" "$size" "$build"
 
 [ "$wait" = 1 ] || exit 0
 echo "Waiting for the Pi to restart and try the new system (up to 10 minutes)"
