@@ -1,0 +1,38 @@
+#!/usr/sbin/nft -f
+# Inbound firewall: nothing from the network except replies to our own
+# connections, SSH from local networks, and what discovery needs.
+# Outgoing traffic is not restricted.
+
+flush ruleset
+
+table inet gxtouch {
+	chain input {
+		type filter hook input priority filter; policy drop;
+
+		iif lo accept
+		ct state established,related accept
+		ct state invalid drop
+
+		# Ping, path MTU, IPv6 neighbour discovery and router advertisements.
+		meta l4proto { icmp, ipv6-icmp } accept
+
+		# DHCP offers and acks (broadcast, so not matched as replies).
+		udp sport 67 udp dport 68 accept
+
+		# mDNS: answering for gxtouch.local, resolving venus.local.
+		udp dport 5353 accept
+
+		# SSDP: GX devices answer the bridge's M-SEARCH from port 1900 to
+		# its own address; the request went to a multicast address, so the
+		# reply is not tracked as one.
+		udp sport 1900 accept
+
+		# SSH (key login only) from private and link-local networks.
+		tcp dport 22 ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 } accept
+		tcp dport 22 ip6 saddr { fe80::/10, fc00::/7 } accept
+	}
+
+	chain forward {
+		type filter hook forward priority filter; policy drop;
+	}
+}

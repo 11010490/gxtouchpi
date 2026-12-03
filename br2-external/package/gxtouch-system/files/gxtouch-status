@@ -5,7 +5,7 @@ echo "== Versions"
 cat /etc/gxtouch/gui-v2.version 2>/dev/null
 echo
 echo "== Cerbo connection"
-cat /run/gxtouch/status.json 2>/dev/null || echo "(bridge has not reported yet)"
+cat /run/gxtouch-bridge/status.json 2>/dev/null || echo "(bridge has not reported yet)"
 echo
 echo
 echo "== Display"

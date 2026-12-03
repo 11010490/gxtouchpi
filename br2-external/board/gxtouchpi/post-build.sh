@@ -21,6 +21,11 @@ for dep in "$TARGET_DIR"/lib/modules/*/modules.dep; do
 	[ -s "$dep" ] || { echo "post-build: $dep is empty, kernel modules unreadable" >&2; exit 1; }
 done
 
+# One kernel: modules of an earlier kernel version stay in the target tree
+# after a kernel update unless removed.
+set -- "$TARGET_DIR"/lib/modules/*/
+[ $# -eq 1 ] || { echo "post-build: modules of several kernels in $TARGET_DIR/lib/modules: remove the old ones" >&2; exit 1; }
+
 # Our programs must find every shared library they link on the target.
 for bin in "$TARGET_DIR/opt/victronenergy/gui-v2/venus-gui-v2" "$TARGET_DIR/usr/bin/gxtouch-bridge"; do
 	for lib in $(readelf -d "$bin" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do

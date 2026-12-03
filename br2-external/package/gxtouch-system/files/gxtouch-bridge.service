@@ -4,14 +4,41 @@ After=gxtouch-config.service network.target
 Wants=network.target
 
 [Service]
-ExecStart=/usr/bin/gxtouch-bridge --config /etc/gxtouch/gui-v2.version --config /run/gxtouch/bridge.conf
+ExecStart=/usr/bin/gxtouch-bridge --config /etc/gxtouch/gui-v2.version --config /run/gxtouch/bridge.conf --status-file /run/gxtouch-bridge/status.json
 Environment=LANG=C.UTF-8
 Restart=always
 RestartSec=2
-ProtectSystem=strict
-ReadWritePaths=/data /run/gxtouch
-PrivateTmp=yes
+
+# gxdisplay: writes the GX Touch backlight (99-gxtouch.rules).
+User=gxbridge
+Group=gxbridge
+RuntimeDirectory=gxtouch-bridge
+RuntimeDirectoryMode=0755
+UMask=0077
+
+# Network only; state in /data/gxtouch, backlight through /sys.
 NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+# "-": still start when /data did not mount (it is mounted nofail).
+ReadWritePaths=-/data/gxtouch
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
 
 [Install]
 WantedBy=multi-user.target

@@ -1,3 +1,9 @@
 d /run/gxtouch 0755 root root -
-d /data/gxtouch 0700 root root -
+# Bridge state: display settings, the Cerbo's TLS pin. Z: also files written
+# by earlier versions, which ran the bridge as root.
+d /data/gxtouch 0700 gxbridge gxbridge -
+Z /data/gxtouch - gxbridge gxbridge -
+# gui-v2's home (Qt settings) and its add-on directory.
+d /data/gxtouch-gui 0700 gxgui gxgui -
+d /data/apps 0755 gxgui gxgui -
 d /data/dropbear 0700 root root -

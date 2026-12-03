@@ -157,6 +157,9 @@ esac
 		echo "CERBO_MQTT_PORT=$CERBO_MQTT_PORT"
 	} > "$RUN/bridge.conf"
 )
+# Root and the bridge's user only: it holds the Cerbo password.
+chgrp gxbridge "$RUN/bridge.conf"
+chmod 0640 "$RUN/bridge.conf"
 pw_state="not set"
 [ -z "$CERBO_PASSWORD" ] || pw_state="set"
 log "Cerbo: ${CERBO_HOST:-auto-discover}${CERBO_PORTAL_ID:+ (portal $CERBO_PORTAL_ID)}, TLS $CERBO_MQTT_TLS, password $pw_state"

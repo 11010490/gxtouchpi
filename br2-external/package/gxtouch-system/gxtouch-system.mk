@@ -8,7 +8,14 @@ GXTOUCH_SYSTEM_VERSION = 1.0
 GXTOUCH_SYSTEM_SITE = $(BR2_EXTERNAL_GXTOUCHPI_PATH)/package/gxtouch-system/files
 GXTOUCH_SYSTEM_SITE_METHOD = local
 # Installed after dropbear so the /etc/dropbear symlink below wins.
-GXTOUCH_SYSTEM_DEPENDENCIES = dropbear
+GXTOUCH_SYSTEM_DEPENDENCIES = dropbear nftables
+
+# Unprivileged users for the bridge and gui-v2; gxdisplay may write the GX
+# Touch backlight (99-gxtouch.rules).
+define GXTOUCH_SYSTEM_USERS
+	gxbridge -1 gxbridge -1 * /data/gxtouch - gxdisplay GX Touch MQTT bridge
+	gxgui -1 gxgui -1 * /data/gxtouch-gui - video,input,render,gxdisplay Victron gui-v2
+endef
 
 define GXTOUCH_SYSTEM_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0755 $(@D)/gxtouch-config $(TARGET_DIR)/usr/libexec/gxtouch/gxtouch-config
@@ -33,6 +40,7 @@ define GXTOUCH_SYSTEM_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0644 $(@D)/tmpfiles-setup-gxtouch.conf \
 		$(TARGET_DIR)/usr/lib/systemd/system/systemd-tmpfiles-setup.service.d/gxtouch.conf
 	$(INSTALL) -D -m 0644 $(@D)/brcmfmac.conf $(TARGET_DIR)/usr/lib/modprobe.d/brcmfmac.conf
+	$(INSTALL) -D -m 0644 $(@D)/firewall.nft $(TARGET_DIR)/usr/lib/gxtouch/firewall.nft
 	$(INSTALL) -D -m 0644 $(@D)/dropbear-gxtouch.conf \
 		$(TARGET_DIR)/usr/lib/systemd/system/dropbear.service.d/gxtouch.conf
 	$(INSTALL) -D -m 0644 $(@D)/dropbear.default $(TARGET_DIR)/etc/default/dropbear
@@ -47,7 +55,7 @@ define GXTOUCH_SYSTEM_INSTALL_TARGET_CMDS
 endef
 
 define GXTOUCH_SYSTEM_INSTALL_INIT_SYSTEMD
-	$(foreach unit,gxtouch-config gxtouch-bridge gxtouch-gui gxtouch-wifi gxtouch-bootlog, \
+	$(foreach unit,gxtouch-config gxtouch-bridge gxtouch-gui gxtouch-wifi gxtouch-bootlog gxtouch-firewall, \
 		$(INSTALL) -D -m 0644 $(@D)/$(unit).service \
 			$(TARGET_DIR)/usr/lib/systemd/system/$(unit).service$(sep))
 	$(INSTALL) -D -m 0644 $(@D)/gxtouch-bootlog.timer \

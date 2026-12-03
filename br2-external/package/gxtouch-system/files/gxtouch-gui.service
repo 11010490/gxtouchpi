@@ -5,12 +5,43 @@ Wants=gxtouch-bridge.service
 StartLimitIntervalSec=0
 
 [Service]
-ExecStart=/usr/libexec/gxtouch/gxtouch-gui
-ExecStopPost=/usr/libexec/gxtouch/gxtouch-gui --exited
+# "+": the display and backlight setup runs as root, gui-v2 itself does not.
+ExecStartPre=+/usr/libexec/gxtouch/gxtouch-gui --prepare
+ExecStart=/usr/libexec/gxtouch/gxtouch-gui --run
+ExecStopPost=+/usr/libexec/gxtouch/gxtouch-gui --exited
 Restart=always
 RestartSec=2
 # Same limit Venus OS applies to gui-v2 (softlimit -d).
 LimitDATA=768M
+
+# video, input, render: KMS, touch and GPU; gxdisplay: blanking the backlight.
+User=gxgui
+Group=gxgui
+RuntimeDirectory=gxtouch-gui
+RuntimeDirectoryMode=0700
+UMask=0077
+
+# gui-v2 needs the display devices and writes /sys (bl_power), and its QML
+# JIT needs writable+executable memory; everything else is locked down.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+# "-": still start when /data did not mount (it is mounted nofail).
+ReadWritePaths=-/data/gxtouch-gui -/data/apps
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
 
 [Install]
 WantedBy=multi-user.target

@@ -1,8 +1,10 @@
 #!/bin/sh
 # Start Victron gui-v2 on the GX Touch, connected to the local MQTT bridge.
 #
-#   gxtouch-gui            run the GUI (systemd ExecStart)
-#   gxtouch-gui --exited   bookkeeping after the GUI stopped (ExecStopPost)
+#   gxtouch-gui --prepare   as root (ExecStartPre=+): wait for the display,
+#                           set up the backlight and pick the renderer
+#   gxtouch-gui --run       as the unprivileged gui user (ExecStart): run gui-v2
+#   gxtouch-gui --exited    as root (ExecStopPost=+): count failed GPU starts
 #
 # GPU rendering (eglfs on vc4 KMS) is used unless GUI_RENDERER=software is set
 # in gxtouch.txt. If the GUI dies right after starting three times in a row
@@ -14,8 +16,10 @@ RUN=/run/gxtouch
 GUI=/opt/victronenergy/gui-v2/venus-gui-v2
 FAILS=$RUN/gui-gpu-failures
 STARTED=$RUN/gui-started
+RUN_ENV=$RUN/gui-run.env
 
-if [ "${1:-}" = "--exited" ]; then
+case ${1:-} in
+--exited)
 	# systemd sets SERVICE_RESULT for ExecStopPost.
 	started=$(cat "$STARTED" 2>/dev/null || echo 0)
 	now=$(cut -d. -f1 /proc/uptime)
@@ -26,7 +30,27 @@ if [ "${1:-}" = "--exited" ]; then
 		rm -f "$FAILS"
 	fi
 	exit 0
-fi
+	;;
+--run)
+	# Written by --prepare: the renderer's environment.
+	. "$RUN_ENV"
+	export XDG_RUNTIME_DIR=/run/gxtouch-gui
+	export QT_QPA_EGLFS_HIDECURSOR=1
+	export LANG=C.UTF-8
+	# Qt (virtual keyboard) keeps its user settings under $HOME/.config.
+	export HOME=/data/gxtouch-gui
+	exec "$GUI" --mqtt 127.0.0.1:1883
+	;;
+--prepare)
+	# The unit's UMask=0077 is for gui-v2; the files written here (renderer
+	# environment, Qt KMS config, machine features) must be readable by it.
+	umask 022
+	;;
+*)
+	echo "usage: gxtouch-gui --prepare | --run | --exited" >&2
+	exit 2
+	;;
+esac
 
 GUI_RENDERER=gpu
 [ -r "$RUN/gui.env" ] && . "$RUN/gui.env"
@@ -64,7 +88,8 @@ while [ $i -lt 8 ]; do
 	i=$((i + 1))
 done
 
-# gui-v2 reads these Venus "machine features" to blank the display.
+# gui-v2 reads these Venus "machine features" to blank the display; the gui
+# user may write bl_power through the gxdisplay group (99-gxtouch.rules).
 mkdir -p "$RUN/venus"
 if [ -n "$bl" ]; then
 	echo "$bl" > "$RUN/venus/backlight_device"
@@ -81,19 +106,11 @@ if [ "$renderer" = gpu ] && [ "$(cat "$FAILS" 2>/dev/null || echo 0)" -ge 3 ]; t
 	renderer=software
 fi
 
-export XDG_RUNTIME_DIR=$RUN/xdg
-install -d -m 0700 "$XDG_RUNTIME_DIR"
-export QT_QPA_EGLFS_HIDECURSOR=1
-export LANG=C.UTF-8
-# The root file system is read-only; Qt (virtual keyboard) keeps its user
-# settings under $HOME/.config.
-export HOME=/data/gxtouch
-
 rm -f "$RUN/gui-renderer-gpu"
 case $renderer in
 	software)
-		export QT_QPA_PLATFORM=linuxfb:fb=/dev/fb0
-		export QT_QUICK_BACKEND=software
+		printf '%s\n' "export QT_QPA_PLATFORM=linuxfb:fb=/dev/fb0" \
+			"export QT_QUICK_BACKEND=software" > "$RUN_ENV"
 		;;
 	*)
 		# Pick the DRM device that drives HDMI (vc4).
@@ -102,13 +119,12 @@ case $renderer in
 		card=${card%%-*}
 		printf '{ "device": "/dev/dri/%s", "hwcursor": false }\n' "${card:-card0}" \
 			> "$RUN/qt-kms.json"
-		export QT_QPA_PLATFORM=eglfs
-		export QT_QPA_EGLFS_INTEGRATION=eglfs_kms
-		export QT_QPA_EGLFS_KMS_CONFIG=$RUN/qt-kms.json
+		printf '%s\n' "export QT_QPA_PLATFORM=eglfs" \
+			"export QT_QPA_EGLFS_INTEGRATION=eglfs_kms" \
+			"export QT_QPA_EGLFS_KMS_CONFIG=$RUN/qt-kms.json" > "$RUN_ENV"
 		touch "$RUN/gui-renderer-gpu"
 		;;
 esac
 
 cut -d. -f1 /proc/uptime > "$STARTED"
 echo "starting gui-v2 ($renderer rendering)"
-exec "$GUI" --mqtt 127.0.0.1:1883

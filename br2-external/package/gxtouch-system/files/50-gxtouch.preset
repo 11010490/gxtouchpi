@@ -3,6 +3,7 @@ enable gxtouch-bridge.service
 enable gxtouch-gui.service
 enable gxtouch-wifi.service
 enable gxtouch-bootlog.timer
+enable gxtouch-firewall.service
 enable dropbear.service
 enable systemd-networkd.service
 enable systemd-resolved.service

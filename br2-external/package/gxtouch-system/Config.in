@@ -7,8 +7,12 @@ config BR2_PACKAGE_GXTOUCH_SYSTEM
 	select BR2_PACKAGE_WPA_SUPPLICANT_PASSPHRASE
 	select BR2_PACKAGE_DROPBEAR
 	select BR2_PACKAGE_IW
+	select BR2_PACKAGE_NFTABLES
+	# systemd's SystemCallFilter=, RestrictAddressFamilies= and friends in
+	# the bridge and GUI units need seccomp support.
+	select BR2_PACKAGE_LIBSECCOMP
 	help
 	  Boot-time configuration from /boot/gxtouch.txt, systemd
 	  services for the bridge, the GUI and Wi-Fi, HDMI hotplug
-	  handling and maintenance commands (gxtouch-status,
-	  gxtouch-rpiboot).
+	  handling, the inbound firewall and maintenance commands
+	  (gxtouch-status, gxtouch-rpiboot).

@@ -1,3 +1,8 @@
 # Re-probe the GX Touch I2C devices and restart the GUI when the display
 # (re)appears on HDMI.
 ACTION=="change", SUBSYSTEM=="drm", ENV{HOTPLUG}=="1", RUN+="/usr/libexec/gxtouch/hdmi-hotplug"
+
+# The bridge (brightness, adaptive brightness) and gui-v2 (display off) run as
+# unprivileged users in group gxdisplay. On "bind" the driver has finished
+# probing: it adds auto_brightness only after registering the backlight.
+ACTION=="bind", SUBSYSTEM=="i2c", DRIVER=="gxdisp_bl", RUN+="/bin/sh -c 'for f in /sys%p/backlight/gxdisp-*/brightness /sys%p/backlight/gxdisp-*/bl_power /sys%p/backlight/gxdisp-*/auto_brightness; do [ -e $$f ] && chgrp gxdisplay $$f && chmod g+w $$f; done'"
