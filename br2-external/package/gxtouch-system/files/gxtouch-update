@@ -70,7 +70,9 @@ case ${1:-} in
 	sha=$2 size=$3 build=$4
 	[ -n "$slot" ] || die "this system was not started by U-Boot with a slot: flash the card by cable"
 	[ "$(env_get GXTOUCH_TRIAL)" != "$slot" ] || die "slot $slot is still on trial; try again once it is kept"
-	[ "$size" -le "$(blockdev --getsize64 "$part")" ] || die "the image ($size bytes) does not fit in slot $other"
+	# Partition size in 512-byte sectors (BusyBox has no blockdev).
+	slot_bytes=$(($(cat "/sys/class/block/${part#/dev/}/size") * 512))
+	[ "$size" -le "$slot_bytes" ] || die "the image ($size bytes) does not fit in slot $other ($slot_bytes bytes)"
 
 	# The other slot must not boot while it is half written.
 	env_set "BOOT_${other}_LEFT 0"
