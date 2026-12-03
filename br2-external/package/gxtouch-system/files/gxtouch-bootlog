@@ -3,7 +3,7 @@
 #
 # The journal lives in RAM only. These files make a failed boot readable
 # without network: put the Pi in USB mass-storage mode (flash.sh's rpiboot)
-# and read log/boot.log on partition 3. boot-previous.log holds the last
+# and read log/boot.log on partition 4 (gxdata). boot-previous.log holds the last
 # snapshot of the boot before.
 
 set -u
@@ -20,6 +20,7 @@ touch /run/gxtouch/bootlog-started
 
 {
 	echo "=== $(date -Is) uptime $(cut -d' ' -f1 /proc/uptime)s"
+	/usr/libexec/gxtouch/gxtouch-power
 	echo "=== systemctl --failed"
 	systemctl --no-pager --failed
 	echo "=== display"

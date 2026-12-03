@@ -1,0 +1,6 @@
+[Unit]
+Description=Restart gui-v2 if it has frozen
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/gxtouch/gxtouch-gui-watchdog

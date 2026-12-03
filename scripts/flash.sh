@@ -225,10 +225,12 @@ case $mode in
 			*.xz) raw=$work/image.img; echo "Decompressing $image"; xz -dc "$image" > "$raw" ;;
 		esac
 
-		# Same layout already on the card: rewrite boot and rootfs, keep /data.
+		# Same layout already on the card: rewrite everything before the data
+		# partition (the last one), keep /data.
+		data_start() { sfdisk -d "$1" 2> /dev/null | sed -n 's/^[^ ].* : *start= *\([0-9]*\),.*/\1/p' | tail -n1; }
 		bytes=
-		image_data_start=$(sfdisk -d "$raw" | awk -F'[=,]' '/^[^ ]*3 :/ { gsub(/ /, "", $2); print $2 }')
-		card_data_start=$(sfdisk -d "$device" 2> /dev/null | awk -F'[=,]' '/^[^ ]*3 :/ { gsub(/ /, "", $2); print $2 }' || true)
+		image_data_start=$(data_start "$raw")
+		card_data_start=$(data_start "$device" || true)
 		if [ "$full" != 1 ] && [ -n "$image_data_start" ] && [ "$image_data_start" = "$card_data_start" ]; then
 			bytes=$((image_data_start * 512))
 			echo "Card has the GX Touch layout: keeping its data partition"

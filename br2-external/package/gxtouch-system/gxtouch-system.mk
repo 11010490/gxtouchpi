@@ -7,8 +7,9 @@
 GXTOUCH_SYSTEM_VERSION = 1.0
 GXTOUCH_SYSTEM_SITE = $(BR2_EXTERNAL_GXTOUCHPI_PATH)/package/gxtouch-system/files
 GXTOUCH_SYSTEM_SITE_METHOD = local
-# Installed after dropbear so the /etc/dropbear symlink below wins.
-GXTOUCH_SYSTEM_DEPENDENCIES = dropbear nftables
+# Installed after dropbear so the /etc/dropbear symlink below wins; uses
+# uboot-tools (fw_setenv) and zstd for A/B updates.
+GXTOUCH_SYSTEM_DEPENDENCIES = dropbear nftables uboot-tools zstd
 
 # Unprivileged users for the bridge and gui-v2; gxdisplay may write the GX
 # Touch backlight (99-gxtouch.rules).
@@ -22,8 +23,13 @@ define GXTOUCH_SYSTEM_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0755 $(@D)/gxtouch-gui $(TARGET_DIR)/usr/libexec/gxtouch/gxtouch-gui
 	$(INSTALL) -D -m 0755 $(@D)/hdmi-hotplug $(TARGET_DIR)/usr/libexec/gxtouch/hdmi-hotplug
 	$(INSTALL) -D -m 0755 $(@D)/gxtouch-bootlog $(TARGET_DIR)/usr/libexec/gxtouch/gxtouch-bootlog
+	$(INSTALL) -D -m 0755 $(@D)/gxtouch-gui-watchdog $(TARGET_DIR)/usr/libexec/gxtouch/gxtouch-gui-watchdog
+	$(INSTALL) -D -m 0755 $(@D)/gxtouch-power $(TARGET_DIR)/usr/libexec/gxtouch/gxtouch-power
+	$(INSTALL) -D -m 0755 $(@D)/gxtouch-slot-check $(TARGET_DIR)/usr/libexec/gxtouch/gxtouch-slot-check
 	$(INSTALL) -D -m 0755 $(@D)/gxtouch-rpiboot $(TARGET_DIR)/usr/sbin/gxtouch-rpiboot
+	$(INSTALL) -D -m 0755 $(@D)/gxtouch-update $(TARGET_DIR)/usr/sbin/gxtouch-update
 	$(INSTALL) -D -m 0755 $(@D)/gxtouch-status $(TARGET_DIR)/usr/bin/gxtouch-status
+	$(INSTALL) -D -m 0644 $(@D)/fw_env.config $(TARGET_DIR)/etc/fw_env.config
 	$(INSTALL) -D -m 0644 $(@D)/99-gxtouch.rules $(TARGET_DIR)/usr/lib/udev/rules.d/99-gxtouch.rules
 	$(INSTALL) -D -m 0644 $(@D)/20-gxtouch-wired.network \
 		$(TARGET_DIR)/usr/lib/systemd/network/20-gxtouch-wired.network
@@ -55,11 +61,12 @@ define GXTOUCH_SYSTEM_INSTALL_TARGET_CMDS
 endef
 
 define GXTOUCH_SYSTEM_INSTALL_INIT_SYSTEMD
-	$(foreach unit,gxtouch-config gxtouch-bridge gxtouch-gui gxtouch-wifi gxtouch-bootlog gxtouch-firewall, \
+	$(foreach unit,gxtouch-config gxtouch-bridge gxtouch-gui gxtouch-wifi gxtouch-bootlog gxtouch-firewall gxtouch-gui-watchdog gxtouch-slot-check, \
 		$(INSTALL) -D -m 0644 $(@D)/$(unit).service \
 			$(TARGET_DIR)/usr/lib/systemd/system/$(unit).service$(sep))
-	$(INSTALL) -D -m 0644 $(@D)/gxtouch-bootlog.timer \
-		$(TARGET_DIR)/usr/lib/systemd/system/gxtouch-bootlog.timer
+	$(foreach timer,gxtouch-bootlog gxtouch-gui-watchdog, \
+		$(INSTALL) -D -m 0644 $(@D)/$(timer).timer \
+			$(TARGET_DIR)/usr/lib/systemd/system/$(timer).timer$(sep))
 endef
 
 $(eval $(generic-package))

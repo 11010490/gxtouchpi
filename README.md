@@ -31,6 +31,7 @@ flowchart LR
 [What you need](#what-you-need) · [Build](#build) · [Flash](#flash) ·
 [Settings](#settings-gxtouchtxt) · [Security](#security) ·
 [Keeping the GUI in step with the Cerbo](#keeping-the-gui-in-step-with-the-cerbo) ·
+[Updates over the network](#updates-over-the-network) ·
 [Keeping the system up to date](#keeping-the-system-up-to-date) ·
 [Troubleshooting](#troubleshooting) · [How it works](#how-it-works) ·
 [Layout](#repository-layout)
@@ -58,7 +59,7 @@ flowchart LR
 
 ## What you need
 
-- Raspberry Pi Zero 2 W and a micro SD card (1 GB or more)
+- Raspberry Pi Zero 2 W and a micro SD card (2 GB or more)
 - GX Touch 50 or 70 with its cable, and a mini-HDMI to HDMI adapter for the Pi
 - 5 V supply for the Pi (2.5 A). The GX Touch's USB lead only takes power:
   plug it into the Pi's USB port with an OTG adapter, or into a separate 5 V
@@ -75,8 +76,8 @@ flowchart LR
 make
 ```
 
-The image is `build/output/images/gxtouchpi.img` (640 MB, of which about
-220 MB is the system).
+The image is `build/output/images/gxtouchpi.img` (1.2 GB: two 512 MB system
+slots for [network updates](#updates-over-the-network), one of them empty).
 
 The **first build takes several hours**: Buildroot compiles everything from
 source, and most of the time goes to Qt, which gui-v2 needs, and the kernel.
@@ -90,6 +91,7 @@ Everything stays in `build/output` and a compiler cache in `.cache/`, so
 | `make` | build the image (in Docker) |
 | `make test` | build and run the `gxtouch-bridge` unit tests |
 | `make flash` | `sudo scripts/flash.sh` with the built image |
+| `make update` | update the Pi over the network (`scripts/update-pi.sh`) |
 | `make config` | edit `gxtouch.txt` on the Pi over USB |
 | `make br-<target>` | any Buildroot target, e.g. `make br-menuconfig`, `make br-venus-gui-v2-rebuild` |
 | `make clean` | delete `build/output` (keeps downloads and the compiler cache) |
@@ -137,7 +139,8 @@ sudo scripts/flash.sh \
 
 Later, `sudo scripts/flash.sh` is enough: the settings, SSH keys and the data
 partition (display settings, the Cerbo's pinned TLS certificate, SSH host keys)
-are kept.
+are kept. Usually you won't need the cable again: a Pi that runs this image is
+[updated over the network](#updates-over-the-network).
 
 The script starts the mass-storage program on the Pi, shows the SD card it
 found (its size should match your card), asks before writing, writes the image
@@ -192,11 +195,13 @@ gaps before the first pairing (see [Security](#security)).
 
 | Area | What the image does |
 |---|---|
-| Network | An inbound firewall (nftables) drops everything except replies to the Pi's own connections, DHCP, mDNS, SSDP replies and SSH from private and link-local addresses. Only SSH and mDNS listen at all. |
-| SSH | Only when keys were given when flashing; key login only, no passwords. |
+| Network | An inbound firewall (nftables) drops everything except replies to the Pi's own connections, DHCP, mDNS, SSDP replies and SSH from private and link-local addresses. Only SSH and mDNS listen at all. The Pi needs no internet access. |
+| SSH | Only when keys were given when flashing; key login only, no passwords. Network updates also go over SSH, so only those keys can install a new system. |
 | Cerbo connection | TLS, with the Cerbo's certificate pinned on the first connection. Once paired, the bridge talks only to that Cerbo and only over TLS, also with `CERBO_MQTT_TLS=auto`: it never sends the password unencrypted, and another device posing as a Cerbo is ignored. |
-| Services | The bridge (`gxbridge`) and gui-v2 (`gxgui`) run as their own unprivileged users with systemd sandboxing: no capabilities, read-only system, a seccomp system-call filter. Only the display setup before gui-v2 starts runs as root. |
+| Services | The bridge (`gxbridge`) and gui-v2 (`gxgui`) run as their own unprivileged users with systemd sandboxing: read-only system, a seccomp system-call filter, and no privileges except one for the bridge: setting the clock. Only the display setup before gui-v2 starts runs as root. |
 | System | Read-only root file system. The kernel is trimmed to the drivers this board uses: no USB storage, NFS or USB gadget support, 62 modules instead of about 1800. |
+| Clock | The Pi has no clock chip and does not use internet time servers: the bridge sets the clock from the Cerbo's heartbeat, which carries the Cerbo's time. |
+| Vulnerabilities | A monthly GitHub workflow (`.github/workflows/cve-report.yml`) checks the image's package versions against the NVD database and keeps one issue, **Monthly vulnerability report**, up to date. |
 | Secrets | The Wi-Fi and Cerbo passwords are in `gxtouch.txt` on the SD card. The Cerbo password gives full control of the power system (as the touch screen does), so mount the Pi where the card is not easy to take out. |
 
 To pair with a different Cerbo (replaced, or factory reset), delete the pin
@@ -209,23 +214,78 @@ ssh root@gxtouch.local 'rm /data/gxtouch/cerbo-tls.json && systemctl restart gxt
 ## Keeping the GUI in step with the Cerbo
 
 The display should run the gui-v2 of the Cerbo's Venus OS release, currently
-**v3.86 (gui-v2 1.3.29)**. When the Cerbo has updated, by hand or by its
-automatic update (**Settings → General → Firmware**):
+**v3.86 (gui-v2 1.3.29)**. The Cerbo updates itself when **Settings → General
+→ Firmware → Online updates** is set to check and update. The build computer
+can follow it automatically:
+
+```sh
+scripts/auto-update.sh --install
+```
+
+This runs `scripts/auto-update.sh` every hour while you are logged in, on
+mains power only. Each run:
+
+1. looks up the newest Venus OS release and its gui-v2
+   (`scripts/venus-gui-version.sh`), and commits the new version to git;
+2. builds the image if the sources changed (about 15 minutes for a new
+   gui-v2);
+3. updates the Pi over the network if the Pi is reachable and runs an older
+   build.
+
+So the display catches up with the Cerbo the next time the computer is on
+with the Pi in reach. Until then it keeps working: `gxtouch-bridge` logs a
+warning and `gxtouch-status` shows both versions. You get a desktop
+notification when the display was updated or something failed; the log is in
+`journalctl --user -u gxtouch-auto-update`. `scripts/auto-update.sh
+--uninstall` stops it. To keep it running while you are logged out:
+`sudo loginctl enable-linger $USER`.
+
+By hand, the same is:
 
 ```sh
 scripts/venus-gui-version.sh          # latest Venus OS release, or e.g. v3.90
 make
-ssh root@gxtouch.local gxtouch-rpiboot -y
-sudo scripts/flash.sh
+make update
 ```
-
-`venus-gui-version.sh` looks up the gui-v2 and font revisions of that release
-in Victron's `meta-victronenergy` and updates the package versions. Until the
-Pi is reflashed it keeps working; `gxtouch-bridge` logs a warning and
-`gxtouch-status` shows both versions.
 
 When the Cerbo reboots (an update takes about a minute), the screen shows that
 it is disconnected and reconnects by itself.
+
+## Updates over the network
+
+The SD card holds two copies of the system, **slots A and B**. An update is
+written to the slot that is not running, while the display keeps working,
+and then the Pi restarts into it:
+
+```sh
+make update            # or: scripts/update-pi.sh [--host 192.168.1.50]
+```
+
+```mermaid
+flowchart LR
+  U[update-pi.sh sends the new system over SSH] --> W[Pi writes it to the other slot and checks it]
+  W --> R[restarts into the new slot, on trial]
+  R -->|gui-v2 runs for a minute| K[new slot kept]
+  R -->|"no GUI within 5 minutes,\nor the kernel fails 3 times"| B[back to the previous slot]
+```
+
+The new system is only kept once gui-v2 has run on it for a minute. If it
+does not get that far, the Pi goes back to the previous system by itself, and
+`update-pi.sh` reports the failure; it does not offer that build again unless
+you add `--force`. The update takes a few minutes, most of it sending about
+100 MB over Wi-Fi.
+
+`update-pi.sh` refuses, and you flash by cable instead, when:
+
+- the Pi runs an image from before network updates (flash it by cable once);
+- the new build changes the boot partition: the boot firmware, the device
+  tree (any kernel update) or U-Boot, which both slots share;
+- gui-v2 is not running on the Pi (the display is off, for example), so the
+  new system could not prove itself; `--force` tries anyway.
+
+The display's settings, the Cerbo pairing and the SSH host keys are on the
+data partition, which both slots use. `ssh root@gxtouch.local gxtouch-update
+--status` shows the running slot, its build and the slot counters.
 
 ## Keeping the system up to date
 
@@ -240,8 +300,9 @@ the SD card and come with the image.
 | Boot firmware | `br2-external/buildroot-patches/0001-rpi-firmware-*.patch` | a [raspberrypi/firmware](https://github.com/raspberrypi/firmware) release built with a 6.12 kernel |
 | gui-v2 | `venus-gui-v2.mk` | the Cerbo's release (see above) |
 
-`make br-pkg-stats` writes a list of the packages with known vulnerabilities
-to `build/output/pkg-stats.html`.
+The monthly vulnerability report (see [Security](#security)) shows when a
+rebuild fixes known vulnerabilities; `make br-pkg-stats` makes the same list
+locally, in `build/output/pkg-stats.html`.
 
 `scripts/kernel-config.sh` regenerates the trimmed kernel configuration
 (`board/gxtouchpi/linux.config`) from Raspberry Pi's `bcm2709_defconfig`, the
@@ -264,6 +325,8 @@ unpacks Buildroot again when they change.
   VRM's remote console does not change this screen.
 - The classic UI is not available; this screen always runs gui-v2.
 - GUI add-ons installed on the Cerbo (`/data/apps`) are not on the Pi.
+- The Pi takes its time from the Cerbo once connected. Until then, for about
+  the first 20 seconds after power-on, its log shows the build's date.
 - The Cerbo's TLS certificate is pinned on the first connection, and the
   display stays paired with that Cerbo (see [Security](#security)).
 
@@ -275,7 +338,8 @@ Log in with SSH (keys from `--authorized-keys`; root, no password logins):
 
 ```sh
 ssh root@gxtouch.local
-gxtouch-status                               # versions, Cerbo connection, display, touch, network
+gxtouch-status                               # versions, Cerbo connection, display, touch, power, network
+gxtouch-update --status                      # system slot, build, update state
 journalctl -b -u gxtouch-bridge -u gxtouch-gui
 journalctl -b -u gxtouch-wifi                # Wi-Fi
 nft list ruleset                             # firewall
@@ -292,7 +356,7 @@ network or SD card reader:
    card.
 2. Connect the Pi's USB port to the computer, then put the SD card back in.
 3. Run `.cache/usbboot/rpiboot -d .cache/usbboot/mass-storage-gadget64`. The
-   card appears as a USB disk; partition 3 (`gxdata`) holds `log/`.
+   card appears as a USB disk; partition 4 (`gxdata`) holds `log/`.
 
 The serial console is on GPIO 14/15 at 115200 baud (kernel and systemd
 messages; no login).
@@ -303,6 +367,8 @@ messages; no login).
 |---|---|
 | Striped picture for a few seconds after power-on | Normal: the boot firmware's 640×480 fallback (see above). |
 | Screen dark, backlight on | gui-v2 is not running. `journalctl -b -u gxtouch-gui` shows why; it restarts every 2 seconds. |
+| Screen frozen | gui-v2 hangs. It is restarted within about three minutes (`gui-v2 has not talked to the bridge` in `journalctl -b -u gxtouch-gui-watchdog`). |
+| Glitches, Wi-Fi drops, `supply voltage: TOO LOW` in `gxtouch-status` | The Pi's power supply or cable is too weak. `gxtouch-status` also counts the undervoltage events since boot and shows the CPU temperature (the Pi slows down from 80 °C). |
 | Screen dark, backlight off | The system did not get that far. Read `log/boot.log` (see above). |
 | Every tap lands in the top-left corner (opens **Controls**) | Touch coordinates are not mapped to the screen: the Qt patch in `br2-external/patches/qt6base` is not active. It matches touch devices whose name contains `generic ft5x06`; check the name with `cat /sys/class/input/input0/name`. |
 | Wi-Fi associates, then "Authentication timed out" | Wrong password, a 5 GHz or WPA3-only network, or the Wi-Fi firmware doing the handshake itself (disabled by `/usr/lib/modprobe.d/brcmfmac.conf`). |
@@ -310,6 +376,7 @@ messages; no login).
 | **Controls** says "No compatible devices found" | Nothing on the Cerbo can be controlled from there (inverter/charger modes, generator, switches). Normal for a Cerbo with no devices connected. |
 | "Disconnected", then reconnects | The Cerbo rebooted or updated, or the network dropped. |
 | `gui-v2 ... is from vX` warning in the bridge log | The Cerbo runs a different Venus OS release: [update the GUI](#keeping-the-gui-in-step-with-the-cerbo). |
+| `update-pi.sh`: "did not work on the Pi; it went back" | The new system did not start gui-v2. Its log is `/data/log/boot-previous.log` on the Pi. The Pi runs the previous system as before. |
 | Bridge cannot log in | `CERBO_PASSWORD` does not match the Cerbo's security profile, or MQTT access is off on the Cerbo. |
 | `ignoring GX device ...: not the paired Cerbo` | The display is paired with another Cerbo. If this one replaced it, [pair again](#security). |
 | `TLS certificate changed` | The Cerbo was reset or replaced, or something else answers at its address. If it is your Cerbo, [pair again](#security). |
@@ -322,15 +389,18 @@ messages; no login).
 | `gxtouch.dtbo` | Describes the GX Touch's I2C devices on the HDMI DDC bus (`i2c2`): the FT5316 touch controller (polled, because the Pi's mini-HDMI does not carry the Cerbo's touch interrupt line) and the backlight MCU. The display mode comes from the panel's EDID. |
 | `victron-gxdisp-bl` | Victron's GPL backlight driver from Venus OS: `/sys/class/backlight/gxdisp-*` with brightness, `bl_power` and `auto_brightness` (adaptive brightness runs inside the display, driven by its light sensor). |
 | Qt patch | Venus OS's patch that makes Qt treat the FT5316's coordinates as screen coordinates, adapted to the Raspberry Pi kernel's device name (`2-0038 generic ft5x06 (79)`). |
-| `venus-gui-v2` | gui-v2 built from the commit the Venus OS release uses, installed in `/opt/victronenergy/gui-v2` as on a GX device and started with `--mqtt 127.0.0.1:1883`. Runs on the GPU (Mesa `vc4`, Qt eglfs on KMS). |
-| `gxtouch-bridge` | Local MQTT endpoint for gui-v2. Finds the Cerbo (UPnP/SSDP, or `venus.local`), connects with TLS and the security profile password, pins its certificate and relays everything. It answers for the two display settings the Cerbo cannot know about when the display is not attached to it (`Settings/Gui/Brightness`, `Settings/Gui/AutoBrightness`): they are stored on the Pi and applied to its backlight. |
+| `venus-gui-v2` | gui-v2 built from the commit the Venus OS release uses, installed in `/opt/victronenergy/gui-v2` as on a GX device and started with `--mqtt 127.0.0.1:1883`. Runs on the GPU (Mesa `vc4`, Qt eglfs on KMS). One patch: the Overview page's energy-flow animation only runs while something flows; idle, it made the Pi redraw the screen constantly (about 20% of a CPU core). |
+| `gxtouch-bridge` | Local MQTT endpoint for gui-v2. Finds the Cerbo (UPnP/SSDP, or `venus.local`), connects with TLS and the security profile password, pins its certificate and relays everything. It answers for the two display settings the Cerbo cannot know about when the display is not attached to it (`Settings/Gui/Brightness`, `Settings/Gui/AutoBrightness`): they are stored on the Pi and applied to its backlight. It closes the connection when the Cerbo's heartbeat stops for 15 seconds, and sets the Pi's clock from it. |
 | `gxtouch-config` | Applies `gxtouch.txt` at boot: hostname, Wi-Fi (`wpa_supplicant`, WPA2-PSK), static address, bridge settings, renderer, SSH keys. |
-| `gxtouch-bootlog` | Saves the logs to the data partition for offline diagnosis. |
-| System | Buildroot 2025.02 LTS, Linux 6.12 (Raspberry Pi, trimmed), boot firmware 1.20250915, Qt 6.8, systemd, read-only root file system, state on a small data partition (`/data`), hardware watchdog. Boots straight into the GUI; no console on the screen. The build fails if the kernel modules cannot be indexed, modules of an old kernel are left over, or a program needs a library missing from the image. |
+| `gxtouch-gui-watchdog` | Restarts gui-v2 when it stops talking to the bridge for three minutes (frozen). systemd restarts it when it exits; the hardware watchdog restarts the Pi when the whole system hangs. |
+| `gxtouch-bootlog` | Saves the logs, supply voltage and temperature to the data partition for offline diagnosis. |
+| U-Boot, `gxtouch-update`, `gxtouch-slot-check` | A/B system slots. U-Boot (`board/gxtouchpi/boot.cmd`) boots slot A or B and counts each boot; `gxtouch-slot-check` confirms a slot once the system is up, so a slot that fails three boots in a row is skipped. The counters are in U-Boot's environment (two copies at 1 MiB on the card) and follow [RAUC](https://rauc.io)'s convention. `gxtouch-update` writes a new system to the other slot for `update-pi.sh`. |
+| System | Buildroot 2025.02 LTS, Linux 6.12 (Raspberry Pi, trimmed), boot firmware 1.20250915, U-Boot 2025.01, Qt 6.8, systemd, read-only root file system, state on a small data partition (`/data`), hardware watchdog. Boots straight into the GUI; no console on the screen. The build fails if the kernel modules cannot be indexed, modules of an old kernel are left over, or a program needs a library missing from the image. |
 
-The SD card has three partitions: `boot` (firmware, kernel, `gxtouch.txt`),
-`rootfs` (read-only system) and `data` (`/data`: display settings, the Cerbo's
-TLS pin, SSH host keys, logs).
+The SD card has four partitions: `boot` (firmware, device tree, U-Boot,
+`gxtouch.txt`), system slots `A` and `B` (read-only system with its kernel)
+and `data` (`/data`: display settings, the Cerbo's TLS pin, SSH host keys,
+logs).
 
 ## Repository layout
 
@@ -338,7 +408,8 @@ TLS pin, SSH host keys, logs).
 |---|---|
 | `br2-external/` | Buildroot external tree: defconfig, board files (kernel configuration, image layout), packages (system services, firewall), Qt patch, `buildroot-patches/` for Buildroot itself |
 | `src/gxtouch-bridge/` | The MQTT bridge (C++/Qt), with unit tests (`make test`) |
-| `scripts/` | Build, flash, gui-v2 version sync, kernel configuration, bridge tests |
+| `scripts/` | Build, flash, network updates (`update-pi.sh`, `auto-update.sh`), gui-v2 version sync, kernel configuration, bridge tests, vulnerability report |
+| `.github/workflows/` | Monthly vulnerability report |
 | `docker/` | Build container (Debian 12) |
 
 ## Licences

@@ -1,0 +1,21 @@
+#!/bin/sh
+# Print the build ID of this source tree: the git commit (git describe), plus
+# a hash of uncommitted changes. The same sources give the same ID, so
+# update-pi.sh and auto-update.sh can tell whether a build is new.
+# Buildroot's post-build.sh writes it to /etc/gxtouch/build-id in the image.
+
+set -eu
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+# The build container runs as another user than the checkout's owner.
+git() { command git -c safe.directory='*' -C "$ROOT" "$@"; }
+
+id=$(git describe --always --tags --dirty)
+case $id in
+*-dirty)
+	changes=$({ git diff HEAD; git ls-files -z --others --exclude-standard | xargs -0r cat; } |
+		sha256sum | cut -c1-8)
+	id=$id-$changes
+	;;
+esac
+echo "$id"

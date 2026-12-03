@@ -1,0 +1,94 @@
+#!/bin/sh
+# Install a new system into the other system slot. scripts/update-pi.sh on the
+# build computer runs this over SSH.
+#
+#   gxtouch-update --status      key=value lines: slot, build, slot counters, ...
+#   gxtouch-update --boot-hash   hash of the boot partition's files
+#   gxtouch-update --install SHA256 SIZE BUILD_ID
+#       Read a zstd-compressed system image from stdin, write it to the other
+#       slot, read it back to check it, then reboot into it on trial:
+#       gxtouch-slot-check keeps it once gui-v2 runs, or goes back.
+#
+# Slot A is /dev/mmcblk0p2, slot B /dev/mmcblk0p3. U-Boot (boot.cmd) tells
+# Linux which one it booted with gxtouch.slot= on the kernel command line.
+
+set -eu
+
+die() { echo "gxtouch-update: $*" >&2; exit 1; }
+
+slot=$(sed -n 's/.*gxtouch\.slot=\([AB]\).*/\1/p' /proc/cmdline)
+case $slot in
+A) other=B part=/dev/mmcblk0p3 ;;
+B) other=A part=/dev/mmcblk0p2 ;;
+*) other= part= ;;
+esac
+
+env_get() { fw_printenv -n "$1" 2> /dev/null || true; }
+
+# Set several U-Boot variables in one write; "NAME" alone deletes NAME.
+# Only over an environment U-Boot saved (it does at every boot): over a blank
+# or damaged one, fw_setenv would write uboot-tools' defaults, whose bootcmd
+# does not boot this system.
+env_set() {
+	fw_printenv -n bootcmd 2> /dev/null | grep -q boot.scr ||
+		die "the U-Boot environment was not saved by U-Boot; not changing it"
+	f=$(mktemp)
+	printf '%s\n' "$@" > "$f"
+	fw_setenv -s "$f"
+	rm -f "$f"
+}
+
+# Same file list and format as board/gxtouchpi/post-image.sh.
+boot_hash() {
+	(
+		cd /boot
+		for name in bootcode.bin start.elf fixup.dat config.txt cmdline.txt bcm2710-rpi-zero-2-w.dtb \
+			u-boot.bin boot.scr $(ls overlays/*.dtbo); do
+			echo "$(sha256sum < "$name" | cut -d' ' -f1)  $name"
+		done | sha256sum | cut -d' ' -f1
+	)
+}
+
+case ${1:-} in
+--status)
+	echo "slot=$slot"
+	echo "build=$(cat /etc/gxtouch/build-id 2> /dev/null)"
+	echo "venus=$(sed -n 's/^VENUS_RELEASE=//p' /etc/gxtouch/gui-v2.version)"
+	for v in BOOT_ORDER BOOT_A_LEFT BOOT_B_LEFT GXTOUCH_TRIAL GXTOUCH_TRIAL_BUILD GXTOUCH_FAILED_BUILD; do
+		echo "$v=$(env_get $v)"
+	done
+	echo "boot_hash=$(boot_hash 2> /dev/null || echo unreadable)"
+	echo "gui=$(systemctl is-active gxtouch-gui.service)"
+	;;
+--boot-hash)
+	boot_hash
+	;;
+--install)
+	[ $# -eq 4 ] || die "usage: gxtouch-update --install SHA256 SIZE BUILD_ID"
+	sha=$2 size=$3 build=$4
+	[ -n "$slot" ] || die "this system was not started by U-Boot with a slot: flash the card by cable"
+	[ "$(env_get GXTOUCH_TRIAL)" != "$slot" ] || die "slot $slot is still on trial; try again once it is kept"
+	[ "$size" -le "$(blockdev --getsize64 "$part")" ] || die "the image ($size bytes) does not fit in slot $other"
+
+	# The other slot must not boot while it is half written.
+	env_set "BOOT_${other}_LEFT 0"
+	echo "Writing slot $other ($part)"
+	zstd -dc | dd of="$part" bs=1M 2> /dev/null
+	sync
+
+	# Check what is on the card, not what is still in the page cache.
+	echo 3 > /proc/sys/vm/drop_caches
+	actual=$(head -c "$size" "$part" | sha256sum | cut -d' ' -f1)
+	[ "$actual" = "$sha" ] || die "slot $other does not hold the image that was sent (sha256 $actual); not switching"
+
+	env_set "BOOT_ORDER $other $slot" "BOOT_${other}_LEFT 3" \
+		"GXTOUCH_TRIAL $other" "GXTOUCH_TRIAL_BUILD $build"
+	echo "Slot $other holds build $build; rebooting into it"
+	# Reboot after this SSH session has ended.
+	systemd-run --quiet --on-active=3 systemctl reboot
+	;;
+*)
+	echo "usage: gxtouch-update --status | --boot-hash | --install SHA256 SIZE BUILD_ID" >&2
+	exit 2
+	;;
+esac

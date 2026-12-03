@@ -1,0 +1,23 @@
+#!/bin/sh
+# Print the Pi's supply voltage and temperature state.
+#
+# raspberrypi_hwmon reports the firmware's undervoltage flag and logs
+# "Undervoltage detected!" each time it is raised. An undervolted or hot Pi
+# slows down and can glitch (display, Wi-Fi, SD card).
+
+for h in /sys/class/hwmon/hwmon*; do
+	case $(cat "$h/name" 2>/dev/null) in
+	cpu_thermal)
+		t=$(cat "$h/temp1_input")
+		echo "CPU temperature: $((t / 1000)).$((t % 1000 / 100)) C (the Pi slows down from 80 C)"
+		;;
+	rpi_volt)
+		if [ "$(cat "$h/in0_lcrit_alarm")" = 1 ]; then
+			echo "supply voltage: TOO LOW now - use a better power supply or cable"
+		else
+			echo "supply voltage: ok now"
+		fi
+		;;
+	esac
+done
+echo "undervoltage events this boot: $(journalctl -b -k --no-pager -o cat | grep -c 'Undervoltage detected')"

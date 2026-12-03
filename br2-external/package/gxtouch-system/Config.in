@@ -11,8 +11,14 @@ config BR2_PACKAGE_GXTOUCH_SYSTEM
 	# systemd's SystemCallFilter=, RestrictAddressFamilies= and friends in
 	# the bridge and GUI units need seccomp support.
 	select BR2_PACKAGE_LIBSECCOMP
+	# A/B updates: fw_setenv for the U-Boot slot counters, zstd for
+	# the system image gxtouch-update receives.
+	select BR2_PACKAGE_UBOOT_TOOLS
+	select BR2_PACKAGE_UBOOT_TOOLS_FWPRINTENV
+	select BR2_PACKAGE_ZSTD
 	help
 	  Boot-time configuration from /boot/gxtouch.txt, systemd
 	  services for the bridge, the GUI and Wi-Fi, HDMI hotplug
-	  handling, the inbound firewall and maintenance commands
-	  (gxtouch-status, gxtouch-rpiboot).
+	  handling, the inbound firewall, A/B system updates and
+	  maintenance commands (gxtouch-status, gxtouch-rpiboot,
+	  gxtouch-update).

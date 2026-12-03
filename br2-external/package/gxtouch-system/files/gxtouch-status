@@ -20,6 +20,9 @@ for d in /sys/class/backlight/gxdisp-*; do
 done
 grep -l -i ft5x06 /sys/class/input/input*/name 2>/dev/null | sed 's|/name$||;s|.*/|touch: |'
 echo
+echo "== Power"
+/usr/libexec/gxtouch/gxtouch-power
+echo
 echo "== Network"
 ip addr show
 echo

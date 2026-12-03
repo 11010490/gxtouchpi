@@ -1,0 +1,34 @@
+#!/bin/sh
+# Restart gui-v2 when it has frozen (run every 30 s by gxtouch-gui-watchdog.timer).
+#
+# A running gui-v2 talks to the bridge at least every 30 s while connected
+# (MQTT keepalive), and while the Cerbo GX is unreachable it reconnects at
+# least every ~75 s (veutil's backoff, then a one-minute wait). The bridge
+# records the last time in its status file, in seconds of /proc/uptime.
+# Silence for LIMIT seconds while both services have been up means gui-v2's
+# event loop is stuck; systemd only restarts it when it exits.
+
+set -u
+
+LIMIT=180
+STATUS=/run/gxtouch-bridge/status.json
+
+now=$(cut -d. -f1 /proc/uptime)
+
+# Seconds the unit has been active, or -1.
+active_for() {
+	[ "$(systemctl is-active "$1")" = active ] || { echo -1; return; }
+	echo $((now - $(systemctl show -P ActiveEnterTimestampMonotonic "$1") / 1000000))
+}
+
+[ "$(active_for gxtouch-gui.service)" -ge $LIMIT ] || exit 0
+[ "$(active_for gxtouch-bridge.service)" -ge $LIMIT ] || exit 0
+
+# Absent until gui-v2 has sent something to this bridge instance.
+last=$(sed -n 's/.*"guiLastActivityUptime": *\([0-9][0-9]*\).*/\1/p' "$STATUS" 2>/dev/null)
+[ -n "$last" ] || last=$((now - $(active_for gxtouch-bridge.service)))
+
+idle=$((now - last))
+[ $idle -ge $LIMIT ] || exit 0
+echo "gui-v2 has not talked to the bridge for $idle s: restarting it"
+systemctl restart gxtouch-gui.service

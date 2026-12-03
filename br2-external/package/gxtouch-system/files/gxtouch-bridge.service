@@ -16,9 +16,11 @@ RuntimeDirectory=gxtouch-bridge
 RuntimeDirectoryMode=0755
 UMask=0077
 
-# Network only; state in /data/gxtouch, backlight through /sys.
+# Network only; state in /data/gxtouch, backlight through /sys. The only
+# privilege: setting the clock from the Cerbo's heartbeat (no RTC, no NTP).
 NoNewPrivileges=yes
-CapabilityBoundingSet=
+AmbientCapabilities=CAP_SYS_TIME
+CapabilityBoundingSet=CAP_SYS_TIME
 ProtectSystem=strict
 # "-": still start when /data did not mount (it is mounted nofail).
 ReadWritePaths=-/data/gxtouch
@@ -28,7 +30,6 @@ PrivateDevices=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
 ProtectControlGroups=yes
-ProtectClock=yes
 ProtectHostname=yes
 RestrictNamespaces=yes
 RestrictRealtime=yes
@@ -37,7 +38,7 @@ LockPersonality=yes
 MemoryDenyWriteExecute=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
 SystemCallArchitectures=native
-SystemCallFilter=@system-service
+SystemCallFilter=@system-service @clock
 SystemCallErrorNumber=EPERM
 
 [Install]

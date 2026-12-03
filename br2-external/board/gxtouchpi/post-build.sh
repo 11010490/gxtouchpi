@@ -4,13 +4,22 @@ set -eu
 
 TARGET_DIR=$1
 
+# Replaces an earlier line for the mount point: the target tree keeps the
+# fstab of previous builds.
 fstab_add() {
-	grep -q "[[:space:]]$2[[:space:]]" "$TARGET_DIR/etc/fstab" || echo "$1 $2 $3 $4 0 $5" >> "$TARGET_DIR/etc/fstab"
+	sed -i "\\|[[:space:]]$2[[:space:]]|d" "$TARGET_DIR/etc/fstab"
+	echo "$1 $2 $3 $4 0 $5" >> "$TARGET_DIR/etc/fstab"
 }
 # Boot partition: firmware and gxtouch.txt (contains passwords: root only).
 fstab_add /dev/mmcblk0p1 /boot vfat ro,noatime,fmask=0177,dmask=0077,nofail 0
 # Persistent state: display settings, Cerbo TLS pin, SSH host keys.
-fstab_add /dev/mmcblk0p3 /data ext4 rw,noatime,nofail,x-systemd.device-timeout=10s 2
+# Partitions 2 and 3 are system slots A and B; the kernel mounts the one
+# U-Boot booted as root.
+fstab_add /dev/mmcblk0p4 /data ext4 rw,noatime,nofail,x-systemd.device-timeout=10s 2
+
+# Which build this is, for scripts/update-pi.sh.
+mkdir -p "$TARGET_DIR/etc/gxtouch"
+"$BR2_EXTERNAL_GXTOUCHPI_PATH/../scripts/build-id.sh" > "$TARGET_DIR/etc/gxtouch/build-id"
 
 # No password logins; SSH uses keys from /boot/authorized_keys.
 sed -i 's/^root:[^:]*:/root:*:/' "$TARGET_DIR/etc/shadow"

@@ -2,7 +2,8 @@
 # Firmware settings; user settings are in gxtouch.txt.
 
 arm_64bit=0
-kernel=zImage
+# U-Boot (boot.scr) picks system slot A or B and loads that slot's kernel.
+kernel=u-boot.bin
 start_file=start.elf
 fixup_file=fixup.dat
 
