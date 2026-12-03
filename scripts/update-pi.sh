@@ -26,7 +26,7 @@ host=gxtouch.local
 force=0
 wait=1
 
-die() { echo "update-pi.sh: $*" >&2; exit "${2:-1}"; }
+die() { echo "update-pi.sh: $1" >&2; exit "${2:-1}"; }
 
 while [ $# -gt 0 ]; do
 	case $1 in
