@@ -1,0 +1,40 @@
+From: gxtouchpi
+Subject: [PATCH] overview: run the connector FrameAnimation only while a connector animates
+
+The landscape Overview page ran its FrameAnimation whenever animations were
+enabled, even when no connector shows moving electrons. A running
+FrameAnimation makes Qt render every frame, so an idle Overview page used
+~22% of a Raspberry Pi Zero 2 W core redrawing identical frames.
+Count the animated connectors and run the animation only while there is one.
+---
+--- a/pages/OverviewPage_Landscape.qml	2026-12-03 18:32:06.754855962 +1100
++++ b/pages/OverviewPage_Landscape.qml	2026-12-03 18:32:06.775666625 +1100
+@@ -589,8 +589,12 @@
+ 	FrameAnimation {
+ 		id: overviewPageRootAnimation
+ 
++		// Connectors that currently show moving electrons. A running FrameAnimation
++		// renders every frame, so it only runs while something moves.
++		property int animatedConnectors
++
+ 		paused: cpuInfo.overLimit
+-		running: root.animationEnabled
++		running: root.animationEnabled && animatedConnectors > 0
+ 		property real previousElapsed
+ 
+ 		// Limit the frame rate of widget connector animations
+--- a/components/widgets/WidgetConnector.qml	2026-12-03 18:32:06.755223095 +1100
++++ b/components/widgets/WidgetConnector.qml	2026-12-03 18:32:06.775782186 +1100
+@@ -83,7 +83,11 @@
+ 	}
+ 
+ 	visible: defaultVisible
+-	on_AnimatedChanged: Qt.callLater(_resetDistance)
++	on_AnimatedChanged: {
++		frameAnimation.animatedConnectors += _animated ? 1 : -1
++		Qt.callLater(_resetDistance)
++	}
++	Component.onDestruction: if (_animated && frameAnimation) frameAnimation.animatedConnectors -= 1
+ 
+ 	// Ensure electrons are shown above connector paths that do not have electrons, to avoid a
+ 	// situation where non-animated connector paths partially obscure electrons from other paths.
