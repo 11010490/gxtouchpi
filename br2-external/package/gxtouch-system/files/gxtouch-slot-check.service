@@ -1,5 +1,7 @@
 [Unit]
 Description=Keep or reject the running system slot (A/B updates)
+# For the log of a failed update; ordering only, /data is optional.
+After=data.mount
 
 [Service]
 # Not oneshot: a slot on trial is watched for up to five minutes, and

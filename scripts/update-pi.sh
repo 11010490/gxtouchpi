@@ -83,7 +83,7 @@ while [ $SECONDS -lt $deadline ]; do
 			exit 0
 		fi
 		if [ "$(get build)" != "$build" ] && [ "$(get GXTOUCH_FAILED_BUILD)" = "$build" ]; then
-			die "build $build did not work on the Pi; it went back to build $(get build). Its log: ssh root@$host cat /data/log/boot-previous.log"
+			die "build $build did not work on the Pi; it went back to build $(get build). Its log: ssh root@$host cat /data/log/failed-update.log"
 		fi
 	fi
 	sleep 15

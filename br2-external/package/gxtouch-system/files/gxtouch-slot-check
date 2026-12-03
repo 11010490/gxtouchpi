@@ -40,6 +40,8 @@ if [ "$trial" != "$slot" ]; then
 	if [ -n "$trial" ]; then
 		failed=$(env_get GXTOUCH_TRIAL_BUILD)
 		echo "the update in slot $trial (build $failed) did not work; running slot $slot again"
+		# Its last log snapshot, taken before it went back (see below).
+		cp -f /data/log/boot.log /data/log/failed-update.log 2> /dev/null || true
 		env_set "BOOT_ORDER $slot $trial" "BOOT_${trial}_LEFT 0" "GXTOUCH_TRIAL" \
 			"GXTOUCH_TRIAL_BUILD" "GXTOUCH_FAILED_BUILD $failed"
 	fi
@@ -73,4 +75,6 @@ done
 
 echo "slot $slot (build $build) did not get gui-v2 connected to the Cerbo with SSH running: going back to slot $other"
 env_set "BOOT_${slot}_LEFT 0"
+# Save this boot's log; the previous slot keeps it as failed-update.log.
+/usr/libexec/gxtouch/gxtouch-bootlog || true
 systemctl reboot

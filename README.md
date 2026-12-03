@@ -379,7 +379,7 @@ messages; no login).
 | **Controls** says "No compatible devices found" | Nothing on the Cerbo can be controlled from there (inverter/charger modes, generator, switches). Normal for a Cerbo with no devices connected. |
 | "Disconnected", then reconnects | The Cerbo rebooted or updated, or the network dropped. |
 | `gui-v2 ... is from vX` warning in the bridge log | The Cerbo runs a different Venus OS release: [update the GUI](#keeping-the-gui-in-step-with-the-cerbo). |
-| `update-pi.sh`: "did not work on the Pi; it went back" | The new system did not start gui-v2. Its log is `/data/log/boot-previous.log` on the Pi. The Pi runs the previous system as before. |
+| `update-pi.sh`: "did not work on the Pi; it went back" | The new system did not get gui-v2 connected to the Cerbo with SSH running. Its log is `/data/log/failed-update.log` on the Pi (if it got as far as starting Linux). The Pi runs the previous system as before. |
 | Bridge cannot log in | `CERBO_PASSWORD` does not match the Cerbo's security profile, or MQTT access is off on the Cerbo. |
 | `ignoring GX device ...: not the paired Cerbo` | The display is paired with another Cerbo. If this one replaced it, [pair again](#security). |
 | `TLS certificate changed` | The Cerbo was reset or replaced, or something else answers at its address. If it is your Cerbo, [pair again](#security). |
