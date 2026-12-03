@@ -103,43 +103,67 @@ under `br2-external/package/<name>/`, rebuild it with
 
 ## Flash
 
-The Pi is flashed over USB with
-[rpiboot](https://github.com/raspberrypi/usbboot): it boots the Pi into a
-small mass-storage program, so its SD card appears on the computer as a USB
-disk. Use the Pi's port marked **USB**, not PWR IN; the Pi is powered from the
-computer while flashing.
+You write the image to the Pi's SD card over a USB cable; the card stays in
+the Pi. In **USB boot mode** the Pi shows its SD card to the computer like a
+USB stick, and `scripts/flash.sh` writes to it.
 
-**First time:** a Pi with a blank SD card goes into USB boot mode by itself.
-Connect it and run `sudo scripts/flash.sh` with your settings (see
-[Quick start](#quick-start)).
+### 1. Connect the Pi to the computer
 
-**Again, without removing the SD card:** a running Pi switches itself into USB
-boot mode:
+Use a micro-USB **data** cable in the Pi's port marked **USB** (the middle
+one), not **PWR IN** (the one at the edge). The computer powers the Pi; the GX
+Touch may stay connected.
+
+### 2. Put the Pi into USB boot mode
+
+| Situation | What to do |
+|---|---|
+| New or blank SD card | Nothing: the Pi starts in USB boot mode by itself. |
+| Pi runs this image and is on the network | `ssh root@gxtouch.local gxtouch-rpiboot -y`. It makes the card temporarily unbootable and restarts in USB boot mode. |
+| Pi runs this image but cannot be reached | Take the SD card out **before** plugging in the USB cable, then put it back in. Without a card at power-on the Pi starts in USB boot mode. |
+
+In USB boot mode `lsusb` on the computer lists `Broadcom Corp. BCM2710 Boot`.
+
+### 3. Write the image
+
+The first time, give your settings (see [Settings](#settings-gxtouchtxt)):
 
 ```sh
-ssh root@gxtouch.local gxtouch-rpiboot -y   # Pi's USB port connected to the computer
-sudo scripts/flash.sh
+sudo scripts/flash.sh \
+  --set WIFI_SSID='My network' --set WIFI_PASSWORD='secret' --set WIFI_COUNTRY=AU \
+  --set CERBO_PASSWORD='security profile password' \
+  --authorized-keys ~/.ssh/id_ed25519.pub
 ```
 
-**Again, when the Pi is not reachable:** take the SD card out, connect the Pi's
-USB port to the computer, put the card back in and run `sudo scripts/flash.sh`.
+Later, `sudo scripts/flash.sh` is enough: the settings, SSH keys and the data
+partition (display settings, the Cerbo's pinned TLS certificate, SSH host keys)
+are kept.
 
-`flash.sh` shows the disk it found and asks before writing. Flashing over an
-existing installation keeps `gxtouch.txt`, `authorized_keys` and the data
-partition (display settings, the Cerbo's pinned TLS certificate, SSH host
-keys).
+The script starts the mass-storage program on the Pi, shows the SD card it
+found (its size should match your card), asks before writing, writes the image
+and prints `Done`.
+
+### 4. Start the Pi normally
+
+Unplug the USB cable, connect the Pi to the GX Touch and power it from
+**PWR IN**.
+
+Changed your mind after `gxtouch-rpiboot`? `sudo scripts/flash.sh --restore`
+makes the card bootable again without writing anything.
+
+### `flash.sh` options
 
 | Option | |
 |---|---|
 | `--set KEY=VALUE` | set a [`gxtouch.txt`](#settings-gxtouchtxt) setting (repeatable) |
 | `--authorized-keys FILE` | enable SSH with these public keys |
 | `--full` | also reset the data partition |
-| `--config` | only edit `gxtouch.txt` (with `--set`, or in an editor) |
-| `--restore` | make the SD card bootable again after `gxtouch-rpiboot`, without writing |
+| `--config` | only edit `gxtouch.txt`, with `--set` or in an editor; does not write the image |
+| `--restore` | make the card bootable again after `gxtouch-rpiboot`, without writing |
 | `--device /dev/sdX` | the Pi is already in mass-storage mode; skip rpiboot |
 | `-y` | do not ask for confirmation |
 
-The first run builds `rpiboot` from a pinned usbboot release into
+The first run builds `rpiboot` from a pinned
+[usbboot](https://github.com/raspberrypi/usbboot) release into
 `.cache/usbboot` (needs `build-essential`, `pkg-config` and
 `libusb-1.0-0-dev`); later runs reuse it.
 
@@ -186,9 +210,8 @@ it is disconnected and reconnects by itself.
 ## Differences from a GX Touch on the Cerbo
 
 - For the first seconds after power-on the screen shows a striped, garbled
-  picture. The Pi's boot firmware does not accept the GX Touch's resolution
-  (1024×600 on the GX Touch 70, 800×480 on the 50) and falls back to
-  640×480 until Linux takes over the display.
+  picture. The Pi's boot firmware does not accept the GX Touch 70's 1024×600
+  resolution and falls back to 640×480 until Linux takes over the display.
 - If the network to the Cerbo drops, gui-v2 shows that it is disconnected and
   reconnects by itself.
 - Brightness and adaptive brightness belong to the display: changing them from
