@@ -69,7 +69,8 @@ fi
 size=$(stat -L -c %s "$image")
 sha=$(sha256sum < "$image" | cut -d' ' -f1)
 echo "Updating the Pi at $host from build $running to $build (Venus OS $(get venus) now)"
-zstd -q -T0 -c "$image" | ssh_pi gxtouch-update --install "$sha" "$size" "$build"
+# stdin: zstd skips symbolic links given by name, and rootfs.ext4 is one.
+zstd -q -T0 -c < "$image" | ssh_pi gxtouch-update --install "$sha" "$size" "$build"
 
 [ "$wait" = 1 ] || exit 0
 echo "Waiting for the Pi to restart and try the new system (up to 10 minutes)"
