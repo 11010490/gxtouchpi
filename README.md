@@ -1,15 +1,15 @@
 # GX Touch remote display (Raspberry Pi Zero 2 W)
 
-A small Raspberry Pi OS image that turns a Pi Zero 2 W and a Victron GX Touch
-50/70 into a remote screen for a Cerbo GX. The Pi sits with the GX Touch in
-the house; the Cerbo stays in the equipment enclosure and is reached over the
-network (Wi-Fi or a USB Ethernet adapter).
+Turns a Raspberry Pi Zero 2 W and a Victron **GX Touch 50/70** into a remote
+screen for a **Cerbo GX**. The Pi sits behind the GX Touch in the house; the
+Cerbo stays in the equipment enclosure and is reached over Wi-Fi or a USB
+Ethernet adapter.
 
-The Pi runs Victron's own **gui-v2** (the same version as the Cerbo's Venus OS
-release), natively and GPU-accelerated, so the screen looks and behaves like a
-GX Touch plugged into the Cerbo:
+The Pi runs Victron's own **gui-v2**, the same version as the Cerbo's Venus OS
+release, natively on its GPU. The screen looks and behaves like a GX Touch
+plugged straight into the Cerbo:
 
-- touch works through the HDMI cable, exactly as on the Cerbo
+- touch works through the HDMI cable, as on the Cerbo
 - **Settings → Display & Appearance**: brightness, adaptive brightness (the GX
   Touch's own light sensor) and display-off time; a touch wakes the display
 - clock, time zone, language, alarms, notifications, controls and settings all
@@ -27,133 +27,252 @@ flowchart LR
   P -- "MQTT (TLS 8883 or 1883)\nWi-Fi or USB Ethernet" --- C
 ```
 
-## How it works
+**Contents:** [Quick start](#quick-start) ·
+[What you need](#what-you-need) · [Build](#build) · [Flash](#flash) ·
+[Settings](#settings-gxtouchtxt) ·
+[Keeping the GUI in step with the Cerbo](#keeping-the-gui-in-step-with-the-cerbo) ·
+[Troubleshooting](#troubleshooting) · [How it works](#how-it-works) ·
+[Layout](#repository-layout)
 
-| Piece | What it does |
-|---|---|
-| `gxtouch.dtbo` | Describes the GX Touch's I2C devices on the HDMI DDC bus (`i2c2`): FT5316 touch controller (polled; the Pi's mini-HDMI does not carry the Cerbo's touch interrupt line) and the backlight MCU. |
-| `victron-gxdisp-bl` | Victron's GPL backlight driver (from Venus OS): `/sys/class/backlight/gxdisp-*` with brightness, `bl_power` and `auto_brightness` (adaptive brightness runs inside the display, driven by its light sensor). |
-| Qt patch | Venus OS's patch that makes Qt treat the FT5316's coordinates as screen coordinates. |
-| `venus-gui-v2` | gui-v2 built from the commit the Venus OS release uses, installed in `/opt/victronenergy/gui-v2` like on a GX device, started with `--mqtt 127.0.0.1:1883`. |
-| `gxtouch-bridge` | Local MQTT endpoint for gui-v2. Finds the Cerbo (UPnP/SSDP, or `venus.local`), connects with TLS and the security profile password, and relays everything. It answers for the two display settings the Cerbo cannot know about when the display is not attached to it (`Settings/Gui/Brightness`, `Settings/Gui/AutoBrightness`): they are stored on the Pi and applied to its backlight. |
-| System | Buildroot 2025.02 LTS, Qt 6.8, systemd, read-only root file system, state on a small data partition, hardware watchdog. Boots straight into the GUI; no console on the screen. |
+## Quick start
+
+1. **Cerbo:** turn on **Settings → Integrations → MQTT Access**, and note the
+   password of **Settings → General → Access & Security → Local network
+   security profile**.
+2. **Build** the image (Docker; hours the first time, minutes afterwards):
+   ```sh
+   make
+   ```
+3. **Flash:** connect the Pi's **USB** port (not PWR IN) to the computer and
+   run
+   ```sh
+   sudo scripts/flash.sh \
+     --set WIFI_SSID='My network' --set WIFI_PASSWORD='secret' --set WIFI_COUNTRY=AU \
+     --set CERBO_PASSWORD='security profile password' \
+     --authorized-keys ~/.ssh/id_ed25519.pub
+   ```
+4. **Connect:** unplug the Pi from the computer, connect it to the GX Touch
+   over HDMI and power it from **PWR IN**. The Victron screen appears after
+   about 20 seconds, and the Pi is reachable as `gxtouch.local`.
 
 ## What you need
 
 - Raspberry Pi Zero 2 W and a micro SD card (1 GB or more)
-- GX Touch 50 or 70 with its cable; a mini-HDMI to HDMI adapter for the Pi
-- 5 V supply for the Pi (2.5 A). The GX Touch's USB lead only takes power: plug
-  it into the Pi's USB data port with an OTG adapter, or into a separate 5 V
+- GX Touch 50 or 70 with its cable, and a mini-HDMI to HDMI adapter for the Pi
+- 5 V supply for the Pi (2.5 A). The GX Touch's USB lead only takes power:
+  plug it into the Pi's USB port with an OTG adapter, or into a separate 5 V
   USB supply. With a USB Ethernet adapter on that port, use a powered hub or
   the separate supply.
-- On the Cerbo: **Settings → Integrations → MQTT Access: On**. Note the
-  password of **Settings → General → Access & Security → Local network
-  security profile**.
+- A **2.4 GHz WPA2** Wi-Fi network (the Zero 2 W has no 5 GHz radio, and its
+  firmware does not do WPA3), or a USB Ethernet adapter
+- On the Cerbo: MQTT access on (see [Quick start](#quick-start))
+- To build: a Linux PC with Docker and about 30 GB of free disk
 
 ## Build
-
-Needs Docker, about 30 GB of disk and 1–2 hours the first time:
 
 ```sh
 make
 ```
 
-The image is `build/output/images/gxtouchpi.img`. Other Buildroot targets go
-through `make br-<target>`, e.g. `make br-menuconfig`. `GXTOUCH_JOBS` (default
-4) and `GXTOUCH_MEMORY` (default 8g) limit the build's load on your machine.
+The image is `build/output/images/gxtouchpi.img` (640 MB, of which about
+220 MB is the system).
 
-## Flash with rpiboot
+The **first build takes several hours**: Buildroot compiles everything from
+source, and most of the time goes to Qt, which gui-v2 needs, and the kernel.
+On an 8-thread laptop with the default 4 jobs it took about 5 hours (Qt QML
+twice at about 50 minutes each, the kernel 50 minutes, gui-v2 15 minutes).
+Everything stays in `build/output` and a compiler cache in `.cache/`, so
+**later builds take minutes**: only changed packages are rebuilt.
 
-Connect the Pi's USB data port (marked **USB**, not PWR IN) to the computer. A
-Pi with a blank SD card goes into USB boot mode by itself. Then:
+| Command | |
+|---|---|
+| `make` | build the image (in Docker) |
+| `make test` | build and run the `gxtouch-bridge` unit tests |
+| `make flash` | `sudo scripts/flash.sh` with the built image |
+| `make config` | edit `gxtouch.txt` on the Pi over USB |
+| `make br-<target>` | any Buildroot target, e.g. `make br-menuconfig`, `make br-venus-gui-v2-rebuild` |
+| `make clean` | delete `build/output` (keeps downloads and the compiler cache) |
+
+`GXTOUCH_JOBS` (default 4) and `GXTOUCH_MEMORY` (default `8g`) limit the
+build's load on your machine; each Qt compile job needs about 1.5 GB.
+
+Buildroot does not notice every change by itself. After editing a package
+under `br2-external/package/<name>/`, rebuild it with
+`make br-<name>-rebuild` before `make`; after changing a patch, use
+`make br-<name>-dirclean`.
+
+## Flash
+
+The Pi is flashed over USB with
+[rpiboot](https://github.com/raspberrypi/usbboot): it boots the Pi into a
+small mass-storage program, so its SD card appears on the computer as a USB
+disk. Use the Pi's port marked **USB**, not PWR IN; the Pi is powered from the
+computer while flashing.
+
+**First time:** a Pi with a blank SD card goes into USB boot mode by itself.
+Connect it and run `sudo scripts/flash.sh` with your settings (see
+[Quick start](#quick-start)).
+
+**Again, without removing the SD card:** a running Pi switches itself into USB
+boot mode:
 
 ```sh
-sudo scripts/flash.sh \
-  --set WIFI_SSID='My network' --set WIFI_PASSWORD='secret' --set WIFI_COUNTRY=NL \
-  --set CERBO_PASSWORD='security profile password' \
-  --authorized-keys ~/.ssh/id_ed25519.pub
+ssh root@gxtouch.local gxtouch-rpiboot -y   # Pi's USB port connected to the computer
+sudo scripts/flash.sh
 ```
 
-The script builds `rpiboot` from a pinned
-[usbboot](https://github.com/raspberrypi/usbboot) (needs `build-essential`,
-`pkg-config` and `libusb-1.0-0-dev`), boots the Pi's mass-storage gadget so the
-SD card appears as a USB disk, writes the image and fills in
-[`gxtouch.txt`](br2-external/board/gxtouchpi/gxtouch.txt) on the boot
-partition. Disconnect it from the computer and power it normally.
+**Again, when the Pi is not reachable:** take the SD card out, connect the Pi's
+USB port to the computer, put the card back in and run `sudo scripts/flash.sh`.
 
-Settings in `gxtouch.txt`:
+`flash.sh` shows the disk it found and asks before writing. Flashing over an
+existing installation keeps `gxtouch.txt`, `authorized_keys` and the data
+partition (display settings, the Cerbo's pinned TLS certificate, SSH host
+keys).
+
+| Option | |
+|---|---|
+| `--set KEY=VALUE` | set a [`gxtouch.txt`](#settings-gxtouchtxt) setting (repeatable) |
+| `--authorized-keys FILE` | enable SSH with these public keys |
+| `--full` | also reset the data partition |
+| `--config` | only edit `gxtouch.txt` (with `--set`, or in an editor) |
+| `--restore` | make the SD card bootable again after `gxtouch-rpiboot`, without writing |
+| `--device /dev/sdX` | the Pi is already in mass-storage mode; skip rpiboot |
+| `-y` | do not ask for confirmation |
+
+The first run builds `rpiboot` from a pinned usbboot release into
+`.cache/usbboot` (needs `build-essential`, `pkg-config` and
+`libusb-1.0-0-dev`); later runs reuse it.
+
+## Settings (`gxtouch.txt`)
+
+The settings live in `gxtouch.txt` on the boot partition. Set them with
+`flash.sh --set` or `--config`; they are applied at every boot.
 
 | Setting | |
 |---|---|
-| `WIFI_SSID`, `WIFI_PASSWORD`, `WIFI_COUNTRY` | Wi-Fi (2.4 GHz). Leave empty for USB Ethernet. |
+| `WIFI_SSID`, `WIFI_PASSWORD`, `WIFI_COUNTRY` | Wi-Fi (2.4 GHz, WPA2 or open). `WIFI_COUNTRY` is the two-letter country code. Leave empty for USB Ethernet. |
 | `IP_ADDRESS`, `GATEWAY`, `DNS` | Static address; default is DHCP. A direct Ethernet cable to the Cerbo also works (link-local). |
 | `CERBO_HOST` | Empty: find the Cerbo automatically. Otherwise its address or name. |
 | `CERBO_PORTAL_ID` | Pick one GX device when there are several on the network. |
 | `CERBO_PASSWORD` | Security profile password; empty for "Unsecured". |
 | `CERBO_MQTT_TLS` | `auto` (default: TLS on 8883, plain 1883 only if 8883 is closed), `on`, `off`. |
-| `GUI_RENDERER` | `gpu` (default) or `software`. |
-| `HOSTNAME` | Network name, reachable as `<name>.local`. |
+| `GUI_RENDERER` | `gpu` (default) or `software`. Software rendering does not draw gui-v2's shader effects; use it only to diagnose. |
+| `HOSTNAME` | Network name, reachable as `<name>.local` (default `gxtouch`). |
 
-`sudo scripts/flash.sh --config` edits the file on the Pi without rewriting
-the card.
+The passwords are readable by root on the Pi and by anyone holding the SD
+card.
 
 ## Keeping the GUI in step with the Cerbo
 
-The display should run the gui-v2 of the Cerbo's Venus OS release (currently
-v3.85, gui-v2 1.3.22). After updating the Cerbo:
+The display should run the gui-v2 of the Cerbo's Venus OS release, currently
+**v3.86 (gui-v2 1.3.29)**. When the Cerbo has updated, by hand or by its
+automatic update (**Settings → General → Firmware**):
 
 ```sh
-scripts/venus-gui-version.sh   # or: scripts/venus-gui-version.sh v3.90
+scripts/venus-gui-version.sh          # latest Venus OS release, or e.g. v3.90
 make
 ssh root@gxtouch.local gxtouch-rpiboot -y
 sudo scripts/flash.sh
 ```
 
-`gxtouch-rpiboot` makes the SD card temporarily unbootable so the Pi falls
-back to USB boot. Flashing over an existing installation keeps `gxtouch.txt`,
-`authorized_keys` and the data partition (display settings, the Cerbo's pinned
-TLS certificate, SSH host keys); `--full` resets them. `sudo scripts/flash.sh
---restore` undoes `gxtouch-rpiboot` without writing. If the versions differ,
-`gxtouch-bridge` logs a warning and `gxtouch-status` shows both.
+`venus-gui-version.sh` looks up the gui-v2 and font revisions of that release
+in Victron's `meta-victronenergy` and updates the package versions. Until the
+Pi is reflashed it keeps working; `gxtouch-bridge` logs a warning and
+`gxtouch-status` shows both versions.
+
+When the Cerbo reboots (an update takes about a minute), the screen shows that
+it is disconnected and reconnects by itself.
 
 ## Differences from a GX Touch on the Cerbo
 
+- For the first seconds after power-on the screen shows a striped, garbled
+  picture. The Pi's boot firmware does not accept the GX Touch's resolution
+  (1024×600 on the GX Touch 70, 800×480 on the 50) and falls back to
+  640×480 until Linux takes over the display.
 - If the network to the Cerbo drops, gui-v2 shows that it is disconnected and
   reconnects by itself.
 - Brightness and adaptive brightness belong to the display: changing them from
   VRM's remote console does not change this screen.
-- Switching to the classic UI is not available; this screen always runs gui-v2.
-- The TLS certificate of the Cerbo is pinned on first connection. After a
+- The classic UI is not available; this screen always runs gui-v2.
+- GUI add-ons installed on the Cerbo (`/data/apps`) are not on the Pi.
+- The Cerbo's TLS certificate is pinned on the first connection. After a
   factory reset or a new Cerbo, delete `/data/gxtouch/cerbo-tls.json` on the Pi
-  (or flash with `--full`).
+  or flash with `--full`.
 
 ## Troubleshooting
 
-Log in with SSH (key from `authorized_keys` on the boot partition):
+### Status and logs
+
+Log in with SSH (keys from `--authorized-keys`; root, no password logins):
 
 ```sh
-gxtouch-status                       # versions, Cerbo connection, display, touch, network
-journalctl -u gxtouch-bridge -u gxtouch-gui
+ssh root@gxtouch.local
+gxtouch-status                               # versions, Cerbo connection, display, touch, network
+journalctl -b -u gxtouch-bridge -u gxtouch-gui
+journalctl -b -u gxtouch-wifi                # Wi-Fi
 ```
+
+### When the Pi is not on the network
+
+The Pi saves its journal, kernel log, failed services and display state to
+`log/boot.log` on its data partition 90 seconds after boot and every 15
+minutes; `boot-previous.log` holds the boot before. To read them without a
+network or SD card reader:
+
+1. Leave the Pi running for 2 minutes, then power it off and take out the SD
+   card.
+2. Connect the Pi's USB port to the computer, then put the SD card back in.
+3. Run `.cache/usbboot/rpiboot -d .cache/usbboot/mass-storage-gadget64`. The
+   card appears as a USB disk; partition 3 (`gxdata`) holds `log/`.
 
 The serial console is on GPIO 14/15 at 115200 baud (kernel and systemd
 messages; no login).
 
-Without network: the Pi saves the journal and kernel log to `log/boot.log` on
-its data partition 90 s after boot and every 15 minutes (`boot-previous.log`
-holds the boot before). Remove the SD card, connect the Pi's USB port to the
-computer, insert the card and run `.cache/usbboot/rpiboot -d
-.cache/usbboot/mass-storage-gadget64`: partition 3 (`gxdata`) appears as a USB
-disk.
+### Symptoms
 
-## Layout
+| What you see | Likely cause and what to do |
+|---|---|
+| Striped picture for a few seconds after power-on | Normal: the boot firmware's 640×480 fallback (see above). |
+| Screen dark, backlight on | gui-v2 is not running. `journalctl -b -u gxtouch-gui` shows why; it restarts every 2 seconds. |
+| Screen dark, backlight off | The system did not get that far. Read `log/boot.log` (see above). |
+| Every tap lands in the top-left corner (opens **Controls**) | Touch coordinates are not mapped to the screen: the Qt patch in `br2-external/patches/qt6base` is not active. It matches touch devices whose name contains `generic ft5x06`; check the name with `cat /sys/class/input/input0/name`. |
+| Wi-Fi associates, then "Authentication timed out" | Wrong password, a 5 GHz or WPA3-only network, or the Wi-Fi firmware doing the handshake itself (disabled by `/usr/lib/modprobe.d/brcmfmac.conf`). |
+| Not reachable as `gxtouch.local` | The computer may not resolve mDNS names; use the Pi's IP address from your router. |
+| **Controls** says "No compatible devices found" | Nothing on the Cerbo can be controlled from there (inverter/charger modes, generator, switches). Normal for a Cerbo with no devices connected. |
+| "Disconnected", then reconnects | The Cerbo rebooted or updated, or the network dropped. |
+| `gui-v2 ... is from vX` warning in the bridge log | The Cerbo runs a different Venus OS release: [update the GUI](#keeping-the-gui-in-step-with-the-cerbo). |
+| Bridge cannot log in | `CERBO_PASSWORD` does not match the Cerbo's security profile, or MQTT access is off on the Cerbo. |
+| Faint stripes in one area while running | Check the GX Touch on the Cerbo itself. On one GX Touch 70 the same stripes showed on both, so they came from the panel, not the Pi. |
+
+## How it works
+
+| Piece | What it does |
+|---|---|
+| `gxtouch.dtbo` | Describes the GX Touch's I2C devices on the HDMI DDC bus (`i2c2`): the FT5316 touch controller (polled, because the Pi's mini-HDMI does not carry the Cerbo's touch interrupt line) and the backlight MCU. The display mode comes from the panel's EDID. |
+| `victron-gxdisp-bl` | Victron's GPL backlight driver from Venus OS: `/sys/class/backlight/gxdisp-*` with brightness, `bl_power` and `auto_brightness` (adaptive brightness runs inside the display, driven by its light sensor). |
+| Qt patch | Venus OS's patch that makes Qt treat the FT5316's coordinates as screen coordinates, adapted to the Raspberry Pi kernel's device name (`2-0038 generic ft5x06 (79)`). |
+| `venus-gui-v2` | gui-v2 built from the commit the Venus OS release uses, installed in `/opt/victronenergy/gui-v2` as on a GX device and started with `--mqtt 127.0.0.1:1883`. Runs on the GPU (Mesa `vc4`, Qt eglfs on KMS). |
+| `gxtouch-bridge` | Local MQTT endpoint for gui-v2. Finds the Cerbo (UPnP/SSDP, or `venus.local`), connects with TLS and the security profile password, pins its certificate and relays everything. It answers for the two display settings the Cerbo cannot know about when the display is not attached to it (`Settings/Gui/Brightness`, `Settings/Gui/AutoBrightness`): they are stored on the Pi and applied to its backlight. |
+| `gxtouch-config` | Applies `gxtouch.txt` at boot: hostname, Wi-Fi (`wpa_supplicant`, WPA2-PSK), static address, bridge settings, renderer, SSH keys. |
+| `gxtouch-bootlog` | Saves the logs to the data partition for offline diagnosis. |
+| System | Buildroot 2025.02 LTS, Linux 6.6 (Raspberry Pi), Qt 6.8, systemd, read-only root file system, state on a small data partition (`/data`), hardware watchdog. Boots straight into the GUI; no console on the screen. The build fails if the kernel modules cannot be indexed or a program needs a library missing from the image. |
+
+The SD card has three partitions: `boot` (firmware, kernel, `gxtouch.txt`),
+`rootfs` (read-only system) and `data` (`/data`: display settings, the Cerbo's
+TLS pin, SSH host keys, logs).
+
+## Repository layout
 
 | Path | |
 |---|---|
 | `br2-external/` | Buildroot external tree: defconfig, board files, packages, Qt patch |
-| `src/gxtouch-bridge/` | The MQTT bridge (C++/Qt), with tests: `make test` |
-| `scripts/` | build, flash, gui-v2 version sync, bridge tests |
+| `src/gxtouch-bridge/` | The MQTT bridge (C++/Qt), with unit tests (`make test`) |
+| `scripts/` | Build, flash, gui-v2 version sync, bridge tests |
 | `docker/` | Build container (Debian 12) |
 
+## Licences
+
 gui-v2 is licensed under the Victron Energy OS license v1, which only permits
-use in systems built around Victron Energy products.
+use in systems built around Victron Energy products. It is downloaded during
+the build, not stored here. The backlight driver
+(`br2-external/package/gxdisp-backlight`) is GPL-2.0-or-later, from Venus OS.
