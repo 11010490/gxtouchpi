@@ -56,7 +56,7 @@ offline; an alarm or the boat page still keep the display on.
 +		property int displayOffSeconds: -1
 +
 +		Component.onCompleted: {
-+			ScreenBlanker.enabled = Qt.binding(function() { return root.gxtouchDisplayOff > 0 && !(Global.notifications?.notificationButtonVisible ?? false) && !Global.boatPageActive })
++			ScreenBlanker.enabled = Qt.binding(function() { return !(Global.notifications?.notificationButtonVisible ?? false) && !Global.boatPageActive })
 +			ScreenBlanker.displayOffTime = Qt.binding(function() { return 1000 * root.gxtouchDisplayOff })
 +			ScreenBlanker.window = root
 +		}
