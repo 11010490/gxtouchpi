@@ -67,6 +67,13 @@ ProxySession::ProxySession(QTcpSocket *client, const Config &config, CerboLocato
 
 	m_retryTimer.setSingleShot(true);
 	connect(&m_retryTimer, &QTimer::timeout, this, &ProxySession::connectUpstream);
+	m_heartbeatTimer.setSingleShot(true);
+	m_heartbeatTimer.setInterval(heartbeatTimeoutMs);
+	connect(&m_heartbeatTimer, &QTimer::timeout, this, [this] {
+		qWarning().noquote() << QStringLiteral("no heartbeat from the Cerbo GX for %1 s - closing session %2")
+			.arg(m_heartbeatTimer.interval() / 1000.0).arg(m_id);
+		finish(QStringLiteral("no heartbeat from the Cerbo GX"));
+	});
 	connect(m_locator, &CerboLocator::currentChanged, this, [this] {
 		if (m_state == State::ConnectingUpstream && !m_connector) {
 			m_retryTimer.stop();
@@ -302,6 +309,8 @@ void ProxySession::handleBrokerPacket(const mqtt::Packet &packet)
 		const auto topic = publish ? splitVenusTopic(publish->topic) : std::nullopt;
 		if (topic && topic->action == u'N') {
 			learnPortalId(topic->portalId);
+			if (topic->path == u"heartbeat" && topic->portalId.compare(m_portalId, Qt::CaseInsensitive) == 0)
+				m_heartbeatTimer.start();
 			if (topic->path == u"full_publish_completed") {
 				publishDisplaySettings();
 			} else if (topic->path == u"platform/0/Firmware/Installed/Version") {
@@ -373,6 +382,7 @@ void ProxySession::finish(const QString &reason)
 	if (!reason.isEmpty())
 		qInfo().noquote() << "session" << m_id << "closed:" << reason;
 	m_retryTimer.stop();
+	m_heartbeatTimer.stop();
 	if (m_connector) {
 		m_connector->deleteLater();
 		m_connector.clear();

@@ -4,6 +4,7 @@
 #include "session.h"
 
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -20,6 +21,7 @@ using namespace mqtt;
 namespace {
 
 const QString portal = QStringLiteral("c0619ab12345");
+constexpr int heartbeatTimeoutMs = 400;
 const QString brightnessPath = QStringLiteral("settings/0/Settings/Gui/Brightness");
 const QString autoBrightnessPath = QStringLiteral("settings/0/Settings/Gui/AutoBrightness");
 
@@ -74,6 +76,7 @@ public:
 		QObject::connect(&m_server, &QTcpServer::newConnection, this, [this] {
 			++connections;
 			m_socket = m_server.nextPendingConnection();
+			QObject::connect(m_socket, &QTcpSocket::disconnected, this, [this] { closedByBridge = true; });
 			m_reader = PacketReader();
 			QObject::connect(m_socket, &QTcpSocket::readyRead, this, [this] {
 				m_reader.append(m_socket->readAll());
@@ -97,6 +100,7 @@ public:
 
 	quint8 connAckCode = 0;
 	int connections = 0;
+	bool closedByBridge = false;
 	QList<Packet> received;
 	std::optional<Connect> lastConnect;
 
@@ -111,6 +115,7 @@ class Client : public QObject {
 public:
 	explicit Client(quint16 bridgePort)
 	{
+		QObject::connect(&m_socket, &QTcpSocket::disconnected, this, [this] { closed = true; });
 		QObject::connect(&m_socket, &QTcpSocket::readyRead, this, [this] {
 			m_reader.append(m_socket.readAll());
 			while (const auto packet = m_reader.next())
@@ -138,13 +143,14 @@ public:
 	}
 
 	QList<Packet> received;
+	bool closed = false;
 
 private:
 	QTcpSocket m_socket;
 	PacketReader m_reader;
 };
 
-// The bridge as main() wires it up.
+// The bridge as main() wires it up, with a short heartbeat timeout.
 struct Bridge {
 	explicit Bridge(const Config &config)
 		: display(config.backlightClassDir, config.stateDir + QStringLiteral("/display.json"))
@@ -154,8 +160,10 @@ struct Bridge {
 	{
 		server.listen(QHostAddress::LocalHost, 0);
 		QObject::connect(&server, &QTcpServer::newConnection, &server, [this, config] {
-			while (QTcpSocket *socket = server.nextPendingConnection())
-				new ProxySession(socket, config, &locator, &pins, &display, &status, &server);
+			while (QTcpSocket *socket = server.nextPendingConnection()) {
+				auto *session = new ProxySession(socket, config, &locator, &pins, &display, &status, &server);
+				session->setHeartbeatTimeout(heartbeatTimeoutMs);
+			}
 		});
 	}
 
@@ -207,6 +215,9 @@ private Q_SLOTS:
 	void withoutGxTouchSettingsGoToCerbo();
 	void clientWaitsUntilCerboAnswers();
 	void refusedLoginReachesClient();
+	void heartbeatsKeepSessionAlive();
+	void missingHeartbeatClosesSession();
+	void noWatchdogWithoutHeartbeat();
 	void pairedCerboNeverGetsPlainMqtt();
 	void plainFallbackBeforePairing();
 	void locatorAcceptsAnyCerboBeforePairing();
@@ -394,6 +405,65 @@ void TestSession::clientWaitsUntilCerboAnswers()
 	QVERIFY(cerbo.listen(cerboPort));
 	QTRY_VERIFY_WITH_TIMEOUT(client.gotConnAck(), 12000);
 	QVERIFY(cerbo.lastConnect);
+}
+
+void TestSession::heartbeatsKeepSessionAlive()
+{
+	FakeCerbo cerbo;
+	QVERIFY(cerbo.listen());
+	Bridge bridge(config(cerbo.port(), false));
+	Client client(bridge.port());
+	connectClient(client, cerbo);
+
+	const QString heartbeat = QStringLiteral("N/%1/heartbeat").arg(portal.toUpper());
+	QElapsedTimer elapsed;
+	elapsed.start();
+	while (elapsed.elapsed() < 3 * heartbeatTimeoutMs) {
+		cerbo.send(publishPacket(heartbeat, "{\"value\":1764000000}"));
+		QTest::qWait(heartbeatTimeoutMs / 4);
+	}
+	QVERIFY(!client.closed);
+	QVERIFY(!cerbo.closedByBridge);
+	QVERIFY(topicsIn(client.received).count(heartbeat) > 3);
+}
+
+void TestSession::missingHeartbeatClosesSession()
+{
+	FakeCerbo cerbo;
+	QVERIFY(cerbo.listen());
+	Bridge bridge(config(cerbo.port(), false));
+	Client client(bridge.port());
+	connectClient(client, cerbo);
+
+	QTest::ignoreMessage(QtWarningMsg,
+		QRegularExpression(QStringLiteral("^no heartbeat from the Cerbo GX for 0\\.4 s - closing session \\d+$")));
+	const QString heartbeat = QStringLiteral("N/%1/heartbeat").arg(portal.toUpper());
+	cerbo.send(publishPacket(heartbeat, "{\"value\":1764000000}"));
+	QTRY_VERIFY(topicsIn(client.received).contains(heartbeat));
+	QElapsedTimer silent;
+	silent.start();
+	QTRY_VERIFY_WITH_TIMEOUT(client.closed, 3 * heartbeatTimeoutMs);
+	QVERIFY2(silent.elapsed() > heartbeatTimeoutMs / 2, qPrintable(QString::number(silent.elapsed())));
+	QTRY_VERIFY(cerbo.closedByBridge);
+}
+
+void TestSession::noWatchdogWithoutHeartbeat()
+{
+	FakeCerbo cerbo;
+	QVERIFY(cerbo.listen());
+	Bridge bridge(config(cerbo.port(), false));
+	Client client(bridge.port());
+	connectClient(client, cerbo);
+
+	const QString value = QStringLiteral("N/%1/system/0/Dc/Battery/Soc").arg(portal);
+	cerbo.send(publishPacket(value, "{\"value\":87}"));
+	// Not the heartbeat of the Cerbo this session is connected to.
+	cerbo.send(publishPacket(QStringLiteral("N/c0619abfffff/heartbeat"), "{\"value\":1764000000}"));
+	cerbo.send(publishPacket(QStringLiteral("N/%1/heartbeat/extra").arg(portal), "{\"value\":1}"));
+	QTRY_VERIFY(topicsIn(client.received).contains(value));
+	QTest::qWait(3 * heartbeatTimeoutMs);
+	QVERIFY(!client.closed);
+	QVERIFY(!cerbo.closedByBridge);
 }
 
 void TestSession::refusedLoginReachesClient()

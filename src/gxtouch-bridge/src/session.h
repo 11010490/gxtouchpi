@@ -9,6 +9,9 @@
 //    are published, so they are part of every full publish.
 // While the Cerbo cannot be reached the client is kept waiting for its
 // CONNACK, so gui-v2 continues as soon as the Cerbo answers.
+// Once the Cerbo has sent N/<portal id>/heartbeat (Venus OS: every 3 s), a
+// missing heartbeat closes the session as if the Cerbo had closed it: a
+// Cerbo without power leaves the connection silent, not closed.
 #pragma once
 
 #include "config.h"
@@ -29,6 +32,9 @@ class ProxySession : public QObject {
 public:
 	ProxySession(QTcpSocket *client, const Config &config, CerboLocator *locator, PinStore *pins,
 		DisplaySettings *display, StatusFile *status, QObject *parent = nullptr);
+
+	static constexpr int heartbeatTimeoutMs = 15000;
+	void setHeartbeatTimeout(int ms) { m_heartbeatTimer.setInterval(ms); }
 
 Q_SIGNALS:
 	void finished();
@@ -78,4 +84,5 @@ private:
 	QString m_endpoint;
 	int m_failures = 0;
 	QTimer m_retryTimer;
+	QTimer m_heartbeatTimer;	// runs once a heartbeat was relayed
 };
