@@ -130,6 +130,13 @@ case ${PIPESTATUS[0]} in
 		notify "GX Touch display updated" "$(grep "keeps it" "$STATE/update.log")"
 	;;
 2) log "update not possible now (see above)" ;;
+3)
+	# Once per build: it stays true until the Pi is flashed by cable.
+	if [ "$(cat "$STATE/cable-notified" 2> /dev/null)" != "$want" ]; then
+		notify "GX Touch display needs a cable flash" "$(tail -n 1 "$STATE/update.log")"
+		echo "$want" > "$STATE/cable-notified"
+	fi
+	;;
 *) notify "GX Touch display update failed" "$(tail -n 1 "$STATE/update.log")" ;;
 esac
 exit 0

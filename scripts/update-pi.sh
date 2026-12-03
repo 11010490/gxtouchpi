@@ -11,7 +11,8 @@
 # image (flashed by cable).
 #
 # Exit status: 0 updated or already up to date, 1 failed or rolled back,
-# 2 not possible over the network (Pi unreachable, or needs a cable flash).
+# 2 not possible now (Pi unreachable, on trial, GUI or Cerbo connection down),
+# 3 needs a cable flash (no A/B slots, or the boot partition changes).
 #
 #   --force    also install a build that was rolled back before, or while
 #              gui-v2 is not running or not connected to the Cerbo
@@ -57,9 +58,9 @@ if [ "$running" = "$build" ]; then
 	exit 0
 fi
 slot=$(get slot)
-[ -n "$slot" ] || die "the Pi's system has no A/B slots: flash it by cable once" 2
+[ -n "$slot" ] || die "the Pi's system has no A/B slots: flash it by cable once" 3
 [ "$(get boot_hash)" = "$boot_hash" ] ||
-	die "build $build changes the boot partition (firmware, device tree or U-Boot): flash it by cable" 2
+	die "build $build changes the boot partition (firmware, device tree or U-Boot): flash it by cable" 3
 [ -z "$(get GXTOUCH_TRIAL)" ] || die "the Pi is still trying slot $(get GXTOUCH_TRIAL); try again in a few minutes" 2
 if [ "$force" != 1 ]; then
 	[ "$(get GXTOUCH_FAILED_BUILD)" != "$build" ] ||
