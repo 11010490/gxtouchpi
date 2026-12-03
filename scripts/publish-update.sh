@@ -116,6 +116,6 @@ if [ -n "$dir" ]; then
 	exit 0
 fi
 gh release create "$build" --repo "$REPO" --latest --title "$build (Venus OS $venus)" \
-	--notes "System for the GX Touch display (Venus OS $venus). The display installs it only if update.txt.sig checks out against its update keys." \
+	--notes "System for the GX Touch display (Venus OS $venus). The display installs it only if update.txt.sig checks out against its update keys. Contains Victron Energy's gui-v2: this code is based on Victron Energy code (licence: /opt/victronenergy/gui-v2/LICENSE.txt in the system). Licences and source code of the other components: see the project's README." \
 	"$work/rootfs.ext4.zst" "$work/update.txt" "$work/update.txt.sig" > /dev/null
 echo "Published build $build (Venus OS $venus): the Pi installs it within about an hour while connected to the Cerbo."
