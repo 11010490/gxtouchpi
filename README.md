@@ -325,7 +325,10 @@ unpacks Buildroot again when they change.
 - The Cerbo is reached over the network. If it loses power or the network
   drops, the bridge notices within 15 seconds (the Cerbo's heartbeat stops),
   the screen shows that it is disconnected, and it reconnects by itself when
-  the Cerbo is back.
+  the Cerbo is back. While the Cerbo is unreachable the display still turns
+  off after the Cerbo's display-off time (the last one the Pi saw; 10 minutes
+  if it never saw one), and a touch wakes it. When the Cerbo comes back, the
+  display lights up once, as a GX Touch does when its Cerbo starts.
 - Brightness and adaptive brightness belong to the display: changing them from
   VRM's remote console does not change this screen.
 - The classic UI is not available; this screen always runs gui-v2.
@@ -395,10 +398,10 @@ messages; no login).
 | `gxtouch.dtbo` | Describes the GX Touch's I2C devices on the HDMI DDC bus (`i2c2`): the FT5316 touch controller (polled, because the Pi's mini-HDMI does not carry the Cerbo's touch interrupt line) and the backlight MCU. The display mode comes from the panel's EDID. |
 | `victron-gxdisp-bl` | Victron's GPL backlight driver from Venus OS: `/sys/class/backlight/gxdisp-*` with brightness, `bl_power` and `auto_brightness` (adaptive brightness runs inside the display, driven by its light sensor). |
 | Qt patch | Venus OS's patch that makes Qt treat the FT5316's coordinates as screen coordinates, adapted to the Raspberry Pi kernel's device name (`2-0038 generic ft5x06 (79)`). |
-| `venus-gui-v2` | gui-v2 built from the commit the Venus OS release uses, installed in `/opt/victronenergy/gui-v2` as on a GX device and started with `--mqtt 127.0.0.1:1883`. Runs on the GPU (Mesa `vc4`, Qt eglfs on KMS). One patch: the Overview page's energy-flow animation only runs while something flows; idle, it made the Pi redraw the screen constantly (about 20% of a CPU core). |
+| `venus-gui-v2` | gui-v2 built from the commit the Venus OS release uses, installed in `/opt/victronenergy/gui-v2` as on a GX device and started with `--mqtt 127.0.0.1:1883`. Runs on the GPU (Mesa `vc4`, Qt eglfs on KMS). Two patches (`br2-external/patches/venus-gui-v2`): the Overview page's energy-flow animation only runs while something flows (idle, it made the Pi redraw the screen constantly, about 20% of a CPU core); and the screen blanker is set up in `Main.qml`, so the display also turns off while the Cerbo is unreachable. |
 | `gxtouch-bridge` | Local MQTT endpoint for gui-v2. Finds the Cerbo (UPnP/SSDP, or `venus.local`), connects with TLS and the security profile password, pins its certificate and relays everything. It answers for the two display settings the Cerbo cannot know about when the display is not attached to it (`Settings/Gui/Brightness`, `Settings/Gui/AutoBrightness`): they are stored on the Pi and applied to its backlight. It closes the connection when the Cerbo's heartbeat stops for 15 seconds, and sets the Pi's clock from it. |
 | `gxtouch-config` | Applies `gxtouch.txt` at boot: hostname, Wi-Fi (`wpa_supplicant`, WPA2-PSK), static address, bridge settings, renderer, SSH keys. |
-| `gxtouch-gui-watchdog` | Restarts gui-v2 when it stops talking to the bridge for three minutes (frozen). systemd restarts it when it exits; the hardware watchdog restarts the Pi when the whole system hangs. |
+| `gxtouch-gui-watchdog` | Restarts gui-v2 when it stops talking to the bridge for three minutes (frozen), but not while it waits for an unreachable Cerbo. systemd restarts it when it exits; the hardware watchdog restarts the Pi when the whole system hangs. |
 | `gxtouch-bootlog` | Saves the logs, supply voltage and temperature to the data partition for offline diagnosis. |
 | U-Boot, `gxtouch-update`, `gxtouch-slot-check` | A/B system slots. U-Boot (`board/gxtouchpi/boot.cmd`) boots slot A or B and counts each boot; `gxtouch-slot-check` confirms a slot once the system is up, so a slot that fails three boots in a row is skipped. The counters are in U-Boot's environment (two copies at 1 MiB on the card) and follow [RAUC](https://rauc.io)'s convention. `gxtouch-update` writes a new system to the other slot for `update-pi.sh`. |
 | System | Buildroot 2025.02 LTS, Linux 6.12 (Raspberry Pi, trimmed), boot firmware 1.20250915, U-Boot 2025.01, Qt 6.8, systemd, read-only root file system, state on a small data partition (`/data`), hardware watchdog. Boots straight into the GUI; no console on the screen. The build fails if the kernel modules cannot be indexed, modules of an old kernel are left over, or a program needs a library missing from the image. |
