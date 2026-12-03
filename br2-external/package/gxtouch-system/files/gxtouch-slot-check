@@ -4,8 +4,10 @@
 # U-Boot (boot.cmd) uses one of a slot's three boots each time it starts it.
 # For the slot in use this gives them back once Linux is up. A slot that
 # gxtouch-update just installed is on trial: it is kept once gui-v2 has run
-# for a minute and talks to the bridge. If that does not happen within five
-# minutes, the Pi goes back to the other slot (the previous system).
+# for a minute and talks to the bridge, the bridge is connected to the Cerbo
+# and SSH runs, so the next update can reach it. If that does not happen
+# within five minutes, the Pi goes back to the other slot (the previous
+# system). update-pi.sh only installs while the Pi is connected to the Cerbo.
 
 set -u
 
@@ -45,9 +47,12 @@ if [ "$trial" != "$slot" ]; then
 	exit 0
 fi
 
-# gui-v2 has been up for a minute and has talked to the bridge in the last one.
+# gui-v2 has been up for a minute and has talked to the bridge in the last
+# one, the bridge is connected to the Cerbo, and SSH runs.
 healthy() {
 	[ "$(systemctl is-active gxtouch-gui.service)" = active ] || return 1
+	[ "$(systemctl is-active dropbear.service)" = active ] || return 1
+	grep -q '"connected": *true' /run/gxtouch-bridge/status.json 2> /dev/null || return 1
 	now=$(uptime_s)
 	since=$(($(systemctl show -P ActiveEnterTimestampMonotonic gxtouch-gui.service) / 1000000))
 	[ $((now - since)) -ge 60 ] || return 1
@@ -56,7 +61,7 @@ healthy() {
 }
 
 build=$(cat /etc/gxtouch/build-id)
-echo "slot $slot (build $build) is on trial: keeping it once gui-v2 has run for a minute"
+echo "slot $slot (build $build) is on trial: keeping it once gui-v2 runs, connected to the Cerbo"
 while [ "$(uptime_s)" -lt $LIMIT ]; do
 	if healthy; then
 		env_set "BOOT_${slot}_LEFT 3" "GXTOUCH_TRIAL" "GXTOUCH_TRIAL_BUILD" "GXTOUCH_FAILED_BUILD"
@@ -66,6 +71,6 @@ while [ "$(uptime_s)" -lt $LIMIT ]; do
 	sleep 10
 done
 
-echo "gui-v2 did not come up on slot $slot (build $build): going back to slot $other"
+echo "slot $slot (build $build) did not get gui-v2 connected to the Cerbo with SSH running: going back to slot $other"
 env_set "BOOT_${slot}_LEFT 0"
 systemctl reboot

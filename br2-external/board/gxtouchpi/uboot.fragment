@@ -15,6 +15,13 @@ CONFIG_ENV_OFFSET=0x100000
 CONFIG_ENV_OFFSET_REDUND=0x120000
 CONFIG_ENV_SIZE=0x4000
 
+# Hardware watchdog on from U-Boot (the hardware's maximum is about 16 s):
+# a kernel that hangs before systemd takes the watchdog over resets the Pi,
+# which uses up one of the slot's boots. Linux's bcm2835_wdt keeps a running
+# watchdog fed until systemd opens it.
+CONFIG_WDT=y
+CONFIG_WATCHDOG_TIMEOUT_MSECS=15000
+
 # No UEFI. (Video stays: the Raspberry Pi board code needs it.)
 # CONFIG_EFI_LOADER is not set
 # Host tool that needs GnuTLS; capsule updates are UEFI only.

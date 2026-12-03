@@ -7,8 +7,10 @@
 set -eu
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+# Paths from git ls-files are relative to the checkout.
+cd "$ROOT"
 # The build container runs as another user than the checkout's owner.
-git() { command git -c safe.directory='*' -C "$ROOT" "$@"; }
+git() { command git -c safe.directory='*' "$@"; }
 
 id=$(git describe --always --tags --dirty)
 case $id in

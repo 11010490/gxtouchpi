@@ -265,23 +265,26 @@ make update            # or: scripts/update-pi.sh [--host 192.168.1.50]
 flowchart LR
   U[update-pi.sh sends the new system over SSH] --> W[Pi writes it to the other slot and checks it]
   W --> R[restarts into the new slot, on trial]
-  R -->|gui-v2 runs for a minute| K[new slot kept]
-  R -->|"no GUI within 5 minutes,\nor the kernel fails 3 times"| B[back to the previous slot]
+  R -->|"gui-v2 runs for a minute,\nconnected to the Cerbo, SSH up"| K[new slot kept]
+  R -->|"not within 5 minutes,\nor the kernel fails 3 times"| B[back to the previous slot]
 ```
 
-The new system is only kept once gui-v2 has run on it for a minute. If it
-does not get that far, the Pi goes back to the previous system by itself, and
-`update-pi.sh` reports the failure; it does not offer that build again unless
-you add `--force`. The update takes a few minutes, most of it sending about
-100 MB over Wi-Fi.
+The new system is only kept once gui-v2 has run on it for a minute, the
+bridge is connected to the Cerbo and SSH runs, so the next update can reach
+it. If it does not get that far, the Pi goes back to the previous system by
+itself, and `update-pi.sh` reports the failure; it does not offer that build
+again unless you add `--force`. A system that hangs while starting is reset
+by the hardware watchdog (started by U-Boot) and counts as a failed boot. The
+update takes a few minutes, most of it sending about 100 MB over Wi-Fi.
 
-`update-pi.sh` refuses, and you flash by cable instead, when:
+`update-pi.sh` stops (`auto-update.sh` tries again an hour later), unless you
+add `--force`, while gui-v2 is not running on the Pi (the display is off, for
+example) or the Pi is not connected to the Cerbo: the new system could not
+prove itself. It refuses, and you flash by cable instead, when:
 
 - the Pi runs an image from before network updates (flash it by cable once);
 - the new build changes the boot partition: the boot firmware, the device
-  tree (any kernel update) or U-Boot, which both slots share;
-- gui-v2 is not running on the Pi (the display is off, for example), so the
-  new system could not prove itself; `--force` tries anyway.
+  tree (any kernel update), U-Boot or `cmdline.txt`, which both slots share.
 
 The display's settings, the Cerbo pairing and the SSH host keys are on the
 data partition, which both slots use. `ssh root@gxtouch.local gxtouch-update

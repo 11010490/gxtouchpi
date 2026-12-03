@@ -5,15 +5,15 @@
 #
 # Sends the built system (build/output/images/rootfs.ext4) to the Pi over SSH.
 # The Pi writes it to its other system slot, checks it and reboots into it on
-# trial. It keeps the new system once gui-v2 runs, and goes back to the
-# previous one by itself otherwise. Needs SSH access as root (flash.sh
+# trial. It keeps the new system once gui-v2 runs and is connected to the
+# Cerbo, and goes back to the previous one by itself otherwise. Needs SSH access as root (flash.sh
 # --authorized-keys) and a Pi already running an A/B image (flashed by cable).
 #
 # Exit status: 0 updated or already up to date, 1 failed or rolled back,
 # 2 not possible over the network (Pi unreachable, or needs a cable flash).
 #
 #   --force    also install a build that was rolled back before, or while
-#              gui-v2 is not running on the Pi
+#              gui-v2 is not running or not connected to the Cerbo
 #   --no-wait  do not wait for the Pi to keep or reject the new system
 
 set -euo pipefail
@@ -61,6 +61,8 @@ if [ "$force" != 1 ]; then
 		die "build $build did not work on the Pi before and was rolled back (--force to try again)"
 	[ "$(get gui)" = active ] ||
 		die "gui-v2 is not running on the Pi (display off?), so a new system could not prove itself (--force to try anyway)" 2
+	[ "$(get cerbo)" = connected ] ||
+		die "the Pi is not connected to the Cerbo now, so a new system could not prove itself (--force to try anyway)" 2
 fi
 
 size=$(stat -L -c %s "$image")

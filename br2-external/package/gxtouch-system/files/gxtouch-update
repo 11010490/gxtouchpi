@@ -59,6 +59,8 @@ case ${1:-} in
 	done
 	echo "boot_hash=$(boot_hash 2> /dev/null || echo unreadable)"
 	echo "gui=$(systemctl is-active gxtouch-gui.service)"
+	grep -q '"connected": *true' /run/gxtouch-bridge/status.json 2> /dev/null &&
+		echo "cerbo=connected" || echo "cerbo=disconnected"
 	;;
 --boot-hash)
 	boot_hash
