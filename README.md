@@ -119,7 +119,7 @@ Touch may stay connected.
 |---|---|
 | New or blank SD card | Nothing: the Pi starts in USB boot mode by itself. |
 | Pi runs this image and is on the network | `ssh root@gxtouch.local gxtouch-rpiboot -y`. It makes the card temporarily unbootable and restarts in USB boot mode. |
-| Pi runs this image but cannot be reached | Take the SD card out **before** plugging in the USB cable, then put it back in. Without a card at power-on the Pi starts in USB boot mode. |
+| Pi runs this image but cannot be reached | Take the SD card out, then plug in the USB cable: with no card the Pi powers up in USB boot mode. Only then put the card back in. |
 
 In USB boot mode `lsusb` on the computer lists `Broadcom Corp. BCM2710 Boot`.
 
