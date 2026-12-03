@@ -26,8 +26,11 @@ done
 set -- "$TARGET_DIR"/lib/modules/*/
 [ $# -eq 1 ] || { echo "post-build: modules of several kernels in $TARGET_DIR/lib/modules: remove the old ones" >&2; exit 1; }
 
-# Our programs must find every shared library they link on the target.
+# Our programs must find every shared library they link on the target, and
+# be executable by the unprivileged users that run them.
 for bin in "$TARGET_DIR/opt/victronenergy/gui-v2/venus-gui-v2" "$TARGET_DIR/usr/bin/gxtouch-bridge"; do
+	[ -n "$(find "$bin" -perm -0005)" ] ||
+		{ echo "post-build: ${bin#"$TARGET_DIR"} is not readable and executable by other users" >&2; exit 1; }
 	for lib in $(readelf -d "$bin" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
 		[ -e "$TARGET_DIR/lib/$lib" ] || [ -e "$TARGET_DIR/usr/lib/$lib" ] ||
 			{ echo "post-build: ${bin#"$TARGET_DIR"} needs $lib, not in the image" >&2; exit 1; }

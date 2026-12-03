@@ -50,6 +50,8 @@ VENUS_GUI_V2_CONF_OPTS = \
 define VENUS_GUI_V2_REMOVE_DEV_FILES
 	rm -rf $(TARGET_DIR)$(VENUS_GUI_V2_INSTALL_DIR)/include \
 		$(TARGET_DIR)$(VENUS_GUI_V2_INSTALL_DIR)/lib
+	# gui-v2's install makes the executable 0700; it runs as user gxgui.
+	chmod 0755 $(TARGET_DIR)$(VENUS_GUI_V2_INSTALL_DIR)/venus-gui-v2
 endef
 VENUS_GUI_V2_POST_INSTALL_TARGET_HOOKS += VENUS_GUI_V2_REMOVE_DEV_FILES
 
