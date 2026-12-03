@@ -6,8 +6,9 @@
 # Sends the built system (build/output/images/rootfs.ext4) to the Pi over SSH.
 # The Pi writes it to its other system slot, checks it and reboots into it on
 # trial. It keeps the new system once gui-v2 runs and is connected to the
-# Cerbo, and goes back to the previous one by itself otherwise. Needs SSH access as root (flash.sh
-# --authorized-keys) and a Pi already running an A/B image (flashed by cable).
+# Cerbo, and goes back to the previous one by itself otherwise. Needs SSH
+# access as root (flash.sh --authorized-keys) and a Pi already running an A/B
+# image (flashed by cable).
 #
 # Exit status: 0 updated or already up to date, 1 failed or rolled back,
 # 2 not possible over the network (Pi unreachable, or needs a cable flash).
