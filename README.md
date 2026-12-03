@@ -352,8 +352,9 @@ nft list ruleset                             # firewall
 
 The Pi saves its journal, kernel log, failed services and display state to
 `log/boot.log` on its data partition 90 seconds after boot and every 15
-minutes; `boot-previous.log` holds the boot before. To read them without a
-network or SD card reader:
+minutes; `boot-previous.log` holds the boot before, and `failed-update.log`
+the last [network update](#updates-over-the-network) that was rolled back.
+To read them without a network or SD card reader:
 
 1. Leave the Pi running for 2 minutes, then power it off and take out the SD
    card.
