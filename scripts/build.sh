@@ -38,6 +38,15 @@ fi
 
 mkdir -p "$CACHE/dl" "$CACHE/ccache" "$ROOT/build"
 
+# Our changes to Buildroot itself; a different set of patches means a fresh
+# Buildroot tree (the output directory is kept).
+BR_PATCHES=$ROOT/br2-external/buildroot-patches
+patches_id=$(cat "$BR_PATCHES"/*.patch 2> /dev/null | sha256sum | cut -c1-16)
+if [ -d "$BR_DIR" ] && [ "$(cat "$BR_DIR/.gxtouch-patches" 2> /dev/null)" != "$patches_id" ]; then
+	echo "Buildroot patches changed: unpacking Buildroot again"
+	rm -rf "$BR_DIR"
+fi
+
 if [ ! -d "$BR_DIR" ]; then
 	tarball=$CACHE/buildroot-$BR_VERSION.tar.xz
 	if [ ! -f "$tarball" ]; then
@@ -45,8 +54,15 @@ if [ ! -d "$BR_DIR" ]; then
 		mv "$tarball.part" "$tarball"
 	fi
 	echo "$BR_SHA256  $tarball" | sha256sum -c --quiet
+	rm -rf "$BR_DIR.part"
 	mkdir -p "$BR_DIR.part"
 	tar -C "$BR_DIR.part" --strip-components=1 -xf "$tarball"
+	for patch in "$BR_PATCHES"/*.patch; do
+		[ -e "$patch" ] || continue
+		echo "Applying ${patch##*/}"
+		patch -d "$BR_DIR.part" -p1 -s --no-backup-if-mismatch < "$patch"
+	done
+	echo "$patches_id" > "$BR_DIR.part/.gxtouch-patches"
 	mv "$BR_DIR.part" "$BR_DIR"
 fi
 

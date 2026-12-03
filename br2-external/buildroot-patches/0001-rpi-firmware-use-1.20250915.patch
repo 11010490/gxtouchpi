@@ -1,0 +1,26 @@
+rpi-firmware: use the 1.20250915 release (Raspberry Pi linux 6.12)
+
+Buildroot 2025.02 pins firmware from April 2024 (linux 6.6). The image
+runs the rpi-6.12.y kernel; this is the last firmware release built with
+it. Device tree overlays come from the kernel build instead.
+
+diff -r a/package/rpi-firmware/rpi-firmware.hash b/package/rpi-firmware/rpi-firmware.hash
+--- a/package/rpi-firmware/rpi-firmware.hash	2026-12-03 16:58:33.369557239 +1100
++++ b/package/rpi-firmware/rpi-firmware.hash	2026-12-03 16:58:33.378087534 +1100
+@@ -1,3 +1,3 @@
+ # Locally computed
+-sha256  00fe5487376e9d5ed14cbc72a9b7a5bd8d6900c84aee10f6d656f192a26d161c  rpi-firmware-5476720d52cf579dc1627715262b30ba1242525e.tar.gz
++sha256  6eec37086202a11b2d5d936233c198292aa9628f869714708bdd8c358bb45e85  rpi-firmware-676efed1194de38975889a34276091da1f5aadd3.tar.gz
+ sha256  c7283ff51f863d93a275c66e3b4cb08021a5dd4d8c1e7acc47d872fbe52d3d6b  boot/LICENCE.broadcom
+diff -r a/package/rpi-firmware/rpi-firmware.mk b/package/rpi-firmware/rpi-firmware.mk
+--- a/package/rpi-firmware/rpi-firmware.mk	2026-12-03 16:58:33.367557249 +1100
++++ b/package/rpi-firmware/rpi-firmware.mk	2026-12-03 16:58:33.376830555 +1100
+@@ -5,7 +5,7 @@
+ ################################################################################
+ 
+ # Please keep in sync with configs/raspberrypi*_deconfig
+-RPI_FIRMWARE_VERSION = 5476720d52cf579dc1627715262b30ba1242525e
++RPI_FIRMWARE_VERSION = 676efed1194de38975889a34276091da1f5aadd3
+ RPI_FIRMWARE_SITE = $(call github,raspberrypi,firmware,$(RPI_FIRMWARE_VERSION))
+ RPI_FIRMWARE_LICENSE = BSD-3-Clause
+ RPI_FIRMWARE_LICENSE_FILES = boot/LICENCE.broadcom
