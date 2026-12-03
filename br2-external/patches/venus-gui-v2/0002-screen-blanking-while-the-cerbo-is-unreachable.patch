@@ -4,8 +4,9 @@ Subject: [PATCH] Turn the display off also while the Cerbo is unreachable
 On a remote display the Cerbo can be offline while the screen runs. gui-v2
 then shows the splash screen, which disables the screen blanker, and the
 Cerbo's display-off time is unknown: the backlight stayed on. Keep the last
-display-off time seen (QtCore.Settings, in $HOME) and leave the blanker
-enabled during the splash screen when it is not "never".
+display-off time seen (QtCore.Settings in $HOME/gxtouch.ini: gui-v2 sets no
+organization name, which Settings without a location needs) and leave the
+blanker enabled during the splash screen when it is not "never".
 ---
 --- a/ApplicationContent.qml	2026-12-04 00:06:10.506735431 +1100
 +++ b/ApplicationContent.qml	2026-12-04 00:06:10.541094039 +1100
@@ -17,7 +18,7 @@ enabled during the splash screen when it is not "never".
  import Victron.VenusOS
  
  FocusScope {
-@@ -31,9 +32,20 @@
+@@ -31,9 +32,21 @@
  			uid: !!Global.systemSettings ? Global.systemSettings.serviceUid + "/Settings/Gui/DisplayOff" : ""
  		}
  
@@ -25,6 +26,7 @@ enabled during the splash screen when it is not "never".
 +		// and the Cerbo's display-off time is unknown. Keep the last one seen,
 +		// so the display also turns off then (10 minutes if never seen).
 +		property QtCore.Settings saved: QtCore.Settings {
++			location: QtCore.StandardPaths.writableLocation(QtCore.StandardPaths.HomeLocation) + "/gxtouch.ini"
 +			category: "gxtouch"
 +			property int displayOffSeconds: -1
 +		}
