@@ -12,12 +12,11 @@ cd "$ROOT"
 # The build container runs as another user than the checkout's owner.
 git() { command git -c safe.directory='*' "$@"; }
 
-id=$(git describe --always --tags --dirty)
-case $id in
-*-dirty)
+id=$(git describe --always --tags)
+# Uncommitted changes, including new files git does not know yet.
+if [ -n "$(git status --porcelain)" ]; then
 	changes=$({ git diff HEAD; git ls-files -z --others --exclude-standard | xargs -0r cat; } |
 		sha256sum | cut -c1-8)
-	id=$id-$changes
-	;;
-esac
+	id=$id-dirty-$changes
+fi
 echo "$id"
