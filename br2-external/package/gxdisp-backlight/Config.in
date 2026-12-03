@@ -1,0 +1,13 @@
+config BR2_PACKAGE_GXDISP_BACKLIGHT
+	bool "gxdisp-backlight"
+	depends on BR2_LINUX_KERNEL
+	help
+	  Victron GX Touch 50/70 backlight and ambient light sensor
+	  driver (I2C address 0x51 on the HDMI DDC bus). Provides
+	  /sys/class/backlight/gxdisp-*, including auto_brightness.
+
+	  Source: victronenergy/linux, drivers/video/backlight/
+	  victron-gxdisp-bl.c (GPL-2.0-or-later).
+
+comment "gxdisp-backlight needs a Linux kernel to be built"
+	depends on !BR2_LINUX_KERNEL

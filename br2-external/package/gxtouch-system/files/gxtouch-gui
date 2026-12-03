@@ -1,0 +1,114 @@
+#!/bin/sh
+# Start Victron gui-v2 on the GX Touch, connected to the local MQTT bridge.
+#
+#   gxtouch-gui            run the GUI (systemd ExecStart)
+#   gxtouch-gui --exited   bookkeeping after the GUI stopped (ExecStopPost)
+#
+# GPU rendering (eglfs on vc4 KMS) is used unless GUI_RENDERER=software is set
+# in gxtouch.txt. If the GUI dies right after starting three times in a row
+# with the GPU, it falls back to software rendering until the next boot.
+
+set -u
+
+RUN=/run/gxtouch
+GUI=/opt/victronenergy/gui-v2/venus-gui-v2
+FAILS=$RUN/gui-gpu-failures
+STARTED=$RUN/gui-started
+
+if [ "${1:-}" = "--exited" ]; then
+	# systemd sets SERVICE_RESULT for ExecStopPost.
+	started=$(cat "$STARTED" 2>/dev/null || echo 0)
+	now=$(cut -d. -f1 /proc/uptime)
+	if [ "${SERVICE_RESULT:-success}" != success ] && [ -f "$RUN/gui-renderer-gpu" ] &&
+		[ $((now - started)) -lt 20 ]; then
+		echo $(($(cat "$FAILS" 2>/dev/null || echo 0) + 1)) > "$FAILS"
+	elif [ $((now - started)) -ge 20 ]; then
+		rm -f "$FAILS"
+	fi
+	exit 0
+fi
+
+GUI_RENDERER=gpu
+[ -r "$RUN/gui.env" ] && . "$RUN/gui.env"
+
+hdmi_connectors() { ls -d /sys/class/drm/card[0-9]*-HDMI-A-* 2>/dev/null; }
+hdmi_connected() {
+	for c in $(hdmi_connectors); do
+		[ "$(cat "$c/status" 2>/dev/null)" = connected ] && return 0
+	done
+	return 1
+}
+
+# Wait for the display. The GX Touch may be powered after the Pi; the HDMI
+# hotplug handler restarts this service when it appears. If vc4 never creates
+# an HDMI connector, start anyway so the failure shows up in the log.
+waited=0
+until hdmi_connected; do
+	if [ -z "$(hdmi_connectors)" ] && [ $waited -ge 30 ]; then
+		echo "no HDMI connector found, starting anyway"
+		break
+	fi
+	[ $waited -eq 5 ] && echo "waiting for the GX Touch on HDMI"
+	sleep 1
+	waited=$((waited + 1))
+done
+
+# The backlight driver probes once the display's I2C devices answer.
+bl=
+i=0
+while [ $i -lt 8 ]; do
+	for d in /sys/class/backlight/gxdisp-*; do
+		[ -e "$d/bl_power" ] && bl=$d && break 2
+	done
+	sleep 1
+	i=$((i + 1))
+done
+
+# gui-v2 reads these Venus "machine features" to blank the display.
+mkdir -p "$RUN/venus"
+if [ -n "$bl" ]; then
+	echo "$bl" > "$RUN/venus/backlight_device"
+	echo "$bl/bl_power" > "$RUN/venus/blank_display_device"
+	echo 0 > "$bl/bl_power"
+else
+	echo "no GX Touch backlight found: brightness and display-off are unavailable"
+	rm -f "$RUN/venus/backlight_device" "$RUN/venus/blank_display_device"
+fi
+
+renderer=$GUI_RENDERER
+if [ "$renderer" = gpu ] && [ "$(cat "$FAILS" 2>/dev/null || echo 0)" -ge 3 ]; then
+	echo "GPU rendering failed repeatedly, using software rendering until reboot"
+	renderer=software
+fi
+
+export XDG_RUNTIME_DIR=$RUN/xdg
+install -d -m 0700 "$XDG_RUNTIME_DIR"
+export QT_QPA_EGLFS_HIDECURSOR=1
+export LANG=C.UTF-8
+# The root file system is read-only; Qt (virtual keyboard) keeps its user
+# settings under $HOME/.config.
+export HOME=/data/gxtouch
+
+rm -f "$RUN/gui-renderer-gpu"
+case $renderer in
+	software)
+		export QT_QPA_PLATFORM=linuxfb:fb=/dev/fb0
+		export QT_QUICK_BACKEND=software
+		;;
+	*)
+		# Pick the DRM device that drives HDMI (vc4).
+		card=$(hdmi_connectors | head -n1)
+		card=${card##*/}
+		card=${card%%-*}
+		printf '{ "device": "/dev/dri/%s", "hwcursor": false }\n' "${card:-card0}" \
+			> "$RUN/qt-kms.json"
+		export QT_QPA_PLATFORM=eglfs
+		export QT_QPA_EGLFS_INTEGRATION=eglfs_kms
+		export QT_QPA_EGLFS_KMS_CONFIG=$RUN/qt-kms.json
+		touch "$RUN/gui-renderer-gpu"
+		;;
+esac
+
+cut -d. -f1 /proc/uptime > "$STARTED"
+echo "starting gui-v2 ($renderer rendering)"
+exec "$GUI" --mqtt 127.0.0.1:1883

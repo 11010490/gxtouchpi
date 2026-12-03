@@ -1,0 +1,8 @@
+[Unit]
+Description=Save the boot log to the data partition
+RequiresMountsFor=/data
+ConditionPathIsMountPoint=/data
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/gxtouch/gxtouch-bootlog

@@ -1,0 +1,12 @@
+# USB Ethernet adapters. DHCP, plus a link-local address so a direct cable to
+# the Cerbo GX (which also falls back to link-local) works without a router.
+[Match]
+Name=en* eth*
+
+[Network]
+DHCP=yes
+LinkLocalAddressing=ipv4
+MulticastDNS=yes
+
+[DHCPv4]
+RouteMetric=100

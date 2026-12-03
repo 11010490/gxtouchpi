@@ -1,0 +1,17 @@
+[Unit]
+Description=Wi-Fi client for wlan0
+BindsTo=sys-subsystem-net-devices-wlan0.device
+After=sys-subsystem-net-devices-wlan0.device gxtouch-config.service
+Before=network.target
+Wants=network.target
+ConditionPathExists=/run/gxtouch/wpa_supplicant.conf
+
+[Service]
+ExecStart=/usr/sbin/wpa_supplicant -i wlan0 -D nl80211 -c /run/gxtouch/wpa_supplicant.conf
+# brcmfmac power saving causes latency spikes and dropped connections.
+ExecStartPost=-/usr/sbin/iw dev wlan0 set power_save off
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=sys-subsystem-net-devices-wlan0.device

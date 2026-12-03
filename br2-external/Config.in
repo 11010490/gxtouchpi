@@ -1,0 +1,10 @@
+menu "GX Touch remote display"
+
+source "$BR2_EXTERNAL_GXTOUCHPI_PATH/package/gxdisp-backlight/Config.in"
+source "$BR2_EXTERNAL_GXTOUCHPI_PATH/package/gxtouch-overlay/Config.in"
+source "$BR2_EXTERNAL_GXTOUCHPI_PATH/package/venus-gui-v2/Config.in"
+source "$BR2_EXTERNAL_GXTOUCHPI_PATH/package/venus-ui-fonts/Config.in"
+source "$BR2_EXTERNAL_GXTOUCHPI_PATH/package/gxtouch-bridge/Config.in"
+source "$BR2_EXTERNAL_GXTOUCHPI_PATH/package/gxtouch-system/Config.in"
+
+endmenu

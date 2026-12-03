@@ -1,0 +1,42 @@
+#!/bin/sh
+# Snapshot this boot's journal and kernel log to the data partition.
+#
+# The journal lives in RAM only. These files make a failed boot readable
+# without network: put the Pi in USB mass-storage mode (flash.sh's rpiboot)
+# and read log/boot.log on partition 3. boot-previous.log holds the last
+# snapshot of the boot before.
+
+set -u
+
+LOG=/data/log
+mkdir -p "$LOG"
+chmod 0755 "$LOG"
+
+# First snapshot of this boot: keep the previous boot's last one.
+if [ ! -e /run/gxtouch/bootlog-started ] && [ -f "$LOG/boot.log" ]; then
+	mv -f "$LOG/boot.log" "$LOG/boot-previous.log"
+fi
+touch /run/gxtouch/bootlog-started
+
+{
+	echo "=== $(date -Is) uptime $(cut -d' ' -f1 /proc/uptime)s"
+	echo "=== systemctl --failed"
+	systemctl --no-pager --failed
+	echo "=== display"
+	for c in /sys/class/drm/card*-*; do
+		[ -e "$c/status" ] || continue
+		echo "${c##*/}: $(cat "$c/status") $(cat "$c/enabled") modes: $(tr '\n' ' ' < "$c/modes")"
+	done
+	# Active mode per CRTC (debugfs is mounted by systemd).
+	cat /sys/kernel/debug/dri/*/state 2> /dev/null | grep -E '^crtc|enable=|active=|mode:'
+	for b in /sys/class/backlight/*; do
+		[ -e "$b/brightness" ] && echo "${b##*/}: brightness $(cat "$b/brightness") bl_power $(cat "$b/bl_power")"
+	done
+	echo "=== journalctl -b"
+	journalctl -b --no-pager -o short-monotonic
+	echo "=== dmesg"
+	dmesg
+} > "$LOG/boot.log.tmp" 2>&1
+chmod 0644 "$LOG/boot.log.tmp"
+mv -f "$LOG/boot.log.tmp" "$LOG/boot.log"
+sync "$LOG/boot.log"

@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Victron GX Touch 50/70 on the Raspberry Pi HDMI port.
+ *
+ * The GX Touch carries its peripherals on the HDMI DDC I2C bus, which is
+ * i2c2 (BSC2) on BCM2835/BCM2837 and is enabled by vc4-kms-v3d:
+ *   0x38  FocalTech FT5316 touch controller
+ *   0x50  EDID EEPROM (read by vc4 itself, not described here)
+ *   0x51  backlight / ambient light MCU (victron-gxdisp-bl)
+ *
+ * The touch interrupt line goes to a Cerbo GX GPIO that the Pi's mini-HDMI
+ * connector does not carry, so edt-ft5x06 runs in polled mode (no
+ * "interrupts" property). Load after vc4-kms-v3d.
+ */
+
+/dts-v1/;
+/plugin/;
+
+/ {
+	compatible = "brcm,bcm2835";
+
+	fragment@0 {
+		target = <&i2c2>;
+		__overlay__ {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "okay";
+
+			gxtouch_ts: touchscreen@38 {
+				/* Same match as the Cerbo GX device tree */
+				compatible = "edt,edt-ft5306";
+				reg = <0x38>;
+			};
+
+			gxtouch_bl: backlight@51 {
+				compatible = "victronenergy,gxdisp-backlight";
+				reg = <0x51>;
+				default-on;
+				default-brightness = <15>;
+			};
+		};
+	};
+
+	__overrides__ {
+		touch = <&gxtouch_ts>, "status";
+		backlight = <&gxtouch_bl>, "status";
+		sizex = <&gxtouch_ts>, "touchscreen-size-x:0";
+		sizey = <&gxtouch_ts>, "touchscreen-size-y:0";
+		invx = <&gxtouch_ts>, "touchscreen-inverted-x?";
+		invy = <&gxtouch_ts>, "touchscreen-inverted-y?";
+		swapxy = <&gxtouch_ts>, "touchscreen-swapped-x-y?";
+	};
+};

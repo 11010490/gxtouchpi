@@ -1,0 +1,9 @@
+[Unit]
+Description=Save the boot log to the data partition after boot and periodically
+
+[Timer]
+OnBootSec=90s
+OnUnitActiveSec=15min
+
+[Install]
+WantedBy=timers.target

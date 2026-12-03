@@ -1,0 +1,14 @@
+enable gxtouch-config.service
+enable gxtouch-bridge.service
+enable gxtouch-gui.service
+enable gxtouch-wifi.service
+enable gxtouch-bootlog.timer
+enable dropbear.service
+enable systemd-networkd.service
+enable systemd-resolved.service
+enable systemd-timesyncd.service
+disable systemd-networkd-wait-online.service
+disable getty@.service
+disable serial-getty@.service
+# Buildroot's D-Bus wpa_supplicant; gxtouch-wifi runs it for wlan0.
+disable wpa_supplicant.service

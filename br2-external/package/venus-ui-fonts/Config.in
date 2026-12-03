@@ -1,0 +1,8 @@
+config BR2_PACKAGE_VENUS_UI_FONTS
+	bool "venus-ui-fonts"
+	help
+	  Fonts gui-v2 loads from /usr/lib/fonts for Arabic, Chinese,
+	  Japanese and Thai, taken from Victron's venus-ui-themes as on
+	  Venus OS.
+
+	  https://github.com/victronenergy/venus-ui-themes

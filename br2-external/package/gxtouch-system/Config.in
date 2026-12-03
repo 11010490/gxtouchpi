@@ -1,0 +1,14 @@
+config BR2_PACKAGE_GXTOUCH_SYSTEM
+	bool "gxtouch-system"
+	depends on BR2_INIT_SYSTEMD
+	select BR2_PACKAGE_GXTOUCH_BRIDGE
+	select BR2_PACKAGE_VENUS_GUI_V2
+	select BR2_PACKAGE_WPA_SUPPLICANT
+	select BR2_PACKAGE_WPA_SUPPLICANT_PASSPHRASE
+	select BR2_PACKAGE_DROPBEAR
+	select BR2_PACKAGE_IW
+	help
+	  Boot-time configuration from /boot/gxtouch.txt, systemd
+	  services for the bridge, the GUI and Wi-Fi, HDMI hotplug
+	  handling and maintenance commands (gxtouch-status,
+	  gxtouch-rpiboot).

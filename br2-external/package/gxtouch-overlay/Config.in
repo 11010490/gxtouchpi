@@ -1,0 +1,8 @@
+config BR2_PACKAGE_GXTOUCH_OVERLAY
+	bool "gxtouch-overlay"
+	depends on BR2_PACKAGE_RPI_FIRMWARE
+	help
+	  Device tree overlay (overlays/gxtouch.dtbo) describing the
+	  Victron GX Touch touch controller and backlight on the HDMI
+	  DDC I2C bus. Enable it with "dtoverlay=gxtouch" in
+	  config.txt, after vc4-kms-v3d.

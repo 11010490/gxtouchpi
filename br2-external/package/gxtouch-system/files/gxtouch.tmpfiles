@@ -1,0 +1,3 @@
+d /run/gxtouch 0755 root root -
+d /data/gxtouch 0700 root root -
+d /data/dropbear 0700 root root -

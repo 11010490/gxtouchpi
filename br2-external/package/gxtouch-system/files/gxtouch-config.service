@@ -1,0 +1,16 @@
+[Unit]
+Description=Apply GX Touch settings from the boot partition
+DefaultDependencies=no
+RequiresMountsFor=/boot
+After=local-fs.target
+Before=network-pre.target systemd-networkd.service systemd-resolved.service
+Before=gxtouch-wifi.service gxtouch-bridge.service gxtouch-gui.service dropbear.service
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/gxtouch/gxtouch-config
+
+[Install]
+WantedBy=sysinit.target

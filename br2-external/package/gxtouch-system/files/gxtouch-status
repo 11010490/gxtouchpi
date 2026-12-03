@@ -1,0 +1,26 @@
+#!/bin/sh
+# Show what the GX Touch display is doing.
+
+echo "== Versions"
+cat /etc/gxtouch/gui-v2.version 2>/dev/null
+echo
+echo "== Cerbo connection"
+cat /run/gxtouch/status.json 2>/dev/null || echo "(bridge has not reported yet)"
+echo
+echo
+echo "== Display"
+for c in /sys/class/drm/card[0-9]*-HDMI-A-*; do
+	[ -e "$c/status" ] && echo "${c##*/}: $(cat "$c/status") $(head -n1 "$c/modes" 2>/dev/null)"
+done
+for d in /sys/class/backlight/gxdisp-*; do
+	[ -e "$d" ] || continue
+	echo "${d##*/}: brightness $(cat "$d/brightness")/$(cat "$d/max_brightness")" \
+		"auto $(cat "$d/auto_brightness")" "blanked $(cat "$d/bl_power")" \
+		"light sensor $(cat "$d/adc_value")"
+done
+grep -l -i ft5x06 /sys/class/input/input*/name 2>/dev/null | sed 's|/name$||;s|.*/|touch: |'
+echo
+echo "== Network"
+ip addr show
+echo
+systemctl --no-pager --lines=0 status gxtouch-bridge.service gxtouch-gui.service

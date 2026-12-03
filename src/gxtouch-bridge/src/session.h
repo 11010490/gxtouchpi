@@ -1,0 +1,81 @@
+// One gui-v2 MQTT connection, relayed to the Cerbo GX.
+//
+// Packets are passed through unchanged, except:
+//  - CONNECT gets the security profile password from gxtouch.txt;
+//  - W/ and R/ requests for the GX Touch display settings are answered here,
+//    and the Cerbo's N/ values for them are replaced by the local ones (see
+//    DisplaySettings);
+//  - before N/<portal id>/full_publish_completed the local display settings
+//    are published, so they are part of every full publish.
+// While the Cerbo cannot be reached the client is kept waiting for its
+// CONNACK, so gui-v2 continues as soon as the Cerbo answers.
+#pragma once
+
+#include "config.h"
+#include "discovery.h"
+#include "displaysettings.h"
+#include "mqtt.h"
+#include "statusfile.h"
+#include "upstream.h"
+
+#include <QObject>
+#include <QPointer>
+#include <QSet>
+#include <QTcpSocket>
+#include <QTimer>
+
+class ProxySession : public QObject {
+	Q_OBJECT
+public:
+	ProxySession(QTcpSocket *client, const Config &config, CerboLocator *locator, PinStore *pins,
+		DisplaySettings *display, StatusFile *status, QObject *parent = nullptr);
+
+Q_SIGNALS:
+	void finished();
+
+private:
+	enum class State { AwaitConnect, ConnectingUpstream, AwaitConnAck, Relaying, Finished };
+
+	void onClientData();
+	void onUpstreamData();
+	void connectUpstream();
+	void onUpstreamConnected(const Endpoint &endpoint);
+	void onUpstreamFailed(const QString &reason);
+	void onUpstreamDisconnected();
+	void scheduleRetry();
+	void finish(const QString &reason);
+
+	void handleConnect(const mqtt::Packet &packet);
+	void handleClientPacket(const mqtt::Packet &packet);
+	void handleBrokerPacket(const mqtt::Packet &packet);
+	bool answerLocally(const mqtt::Publish &publish);
+	void acknowledgeLocally(const mqtt::Publish &publish);
+	void publishDisplaySettings();
+	void publishDisplaySetting(DisplaySettings::Setting setting);
+	void learnPortalId(QStringView portalId);
+	bool clientSubscribedTo(const QString &topic) const;
+	void sendToClient(const mqtt::Packet &packet);
+	void sendToBroker(const mqtt::Packet &packet);
+
+	const Config m_config;
+	CerboLocator *const m_locator;
+	PinStore *const m_pins;
+	DisplaySettings *const m_display;
+	StatusFile *const m_status;
+	const quint64 m_id;
+
+	QPointer<QTcpSocket> m_client;
+	QPointer<QTcpSocket> m_upstream;
+	QPointer<UpstreamConnector> m_connector;
+	mqtt::PacketReader m_clientReader;
+	mqtt::PacketReader m_upstreamReader;
+	State m_state = State::AwaitConnect;
+	QByteArray m_connectPacket;
+	QList<mqtt::Packet> m_pendingToBroker;
+	QStringList m_subscriptions;
+	QSet<quint16> m_locallyAnsweredQos2;
+	QString m_portalId;
+	QString m_endpoint;
+	int m_failures = 0;
+	QTimer m_retryTimer;
+};

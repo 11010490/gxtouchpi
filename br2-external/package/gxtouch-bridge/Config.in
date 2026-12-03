@@ -1,0 +1,10 @@
+config BR2_PACKAGE_GXTOUCH_BRIDGE
+	bool "gxtouch-bridge"
+	depends on BR2_PACKAGE_QT6
+	select BR2_PACKAGE_QT6BASE_NETWORK
+	select BR2_PACKAGE_OPENSSL
+	help
+	  Local MQTT proxy between gui-v2 and the Cerbo GX. Finds the
+	  Cerbo, handles TLS and the security profile password, and
+	  owns the GX Touch display settings (brightness, adaptive
+	  brightness) so they apply to the screen attached to this Pi.

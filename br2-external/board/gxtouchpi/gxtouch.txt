@@ -1,0 +1,51 @@
+# GX Touch remote display settings
+#
+# This file lives on the BOOT partition. Edit it after flashing, or with
+# "sudo scripts/flash.sh --config" which mounts it over USB (rpiboot).
+# Format: KEY=value, one per line. Lines starting with # are ignored.
+# Put a value in double quotes if it starts or ends with spaces.
+
+# --- Network -----------------------------------------------------------------
+# Wi-Fi (2.4 GHz only). Leave WIFI_SSID empty when using a USB Ethernet adapter.
+WIFI_SSID=
+WIFI_PASSWORD=
+# Two-letter country code for Wi-Fi channel rules, e.g. NL, GB, US, AU.
+WIFI_COUNTRY=
+
+# Leave empty for DHCP. Static example: IP_ADDRESS=192.168.1.50/24
+IP_ADDRESS=
+GATEWAY=
+# Comma separated, e.g. DNS=192.168.1.1,1.1.1.1
+DNS=
+
+# Name on the network; reachable as <HOSTNAME>.local
+HOSTNAME=gxtouch
+
+# --- Cerbo GX ----------------------------------------------------------------
+# Leave empty to find the Cerbo automatically on the local network.
+# Otherwise its IP address or name, e.g. 192.168.1.20 or venus.local
+CERBO_HOST=
+
+# VRM Portal ID (Cerbo: Settings > VRM). Only needed when there is more than
+# one GX device on the network.
+CERBO_PORTAL_ID=
+
+# On the Cerbo, set "Settings > Integrations > MQTT Access" to On.
+# CERBO_PASSWORD is the password of its "Local network security profile"
+# (Settings > General > Access & Security). Leave empty for "Unsecured".
+CERBO_PASSWORD=
+
+# auto: TLS on port 8883, plain MQTT on port 1883 if 8883 is closed.
+# on: TLS only. off: plain MQTT only.
+CERBO_MQTT_TLS=auto
+# Override the MQTT port (normally empty).
+CERBO_MQTT_PORT=
+
+# --- Display -------------------------------------------------------------------
+# gpu: hardware rendering (default). software: CPU rendering, as Venus OS does
+# on a Raspberry Pi. The GUI falls back to software by itself if the GPU fails.
+GUI_RENDERER=gpu
+
+# --- Maintenance ---------------------------------------------------------------
+# To log in with SSH (root@<HOSTNAME>.local), put your public key(s) in a file
+# named "authorized_keys" next to this one.

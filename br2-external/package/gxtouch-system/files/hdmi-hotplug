@@ -1,0 +1,30 @@
+#!/bin/sh
+# udev RUN handler for DRM hotplug events.
+#
+# The GX Touch powers its touch controller and backlight MCU from the display
+# supply. If the display came up after the Pi, those I2C devices failed to
+# probe at boot: probe them again and restart the GUI so it picks up the
+# display mode, touch input and backlight.
+
+state=/run/gxtouch/hdmi-state
+
+status=disconnected
+for c in /sys/class/drm/card[0-9]*-HDMI-A-*; do
+	[ "$(cat "$c/status" 2>/dev/null)" = connected ] && status=connected
+done
+
+previous=$(cat "$state" 2>/dev/null)
+mkdir -p /run/gxtouch
+echo "$status" > "$state"
+
+[ "$status" = connected ] && [ "$previous" != connected ] || exit 0
+
+for dev in /sys/bus/i2c/devices/*-0038 /sys/bus/i2c/devices/*-0051; do
+	[ -e "$dev" ] && [ ! -e "$dev/driver" ] && basename "$dev" > /sys/bus/i2c/drivers_probe
+done
+
+# The first event at boot is not a hotplug; the GUI is still starting.
+# The display's backlight MCU lost its settings with its power: restarting the
+# bridge applies them again.
+[ -n "$previous" ] && systemctl --no-block restart gxtouch-bridge.service gxtouch-gui.service
+exit 0

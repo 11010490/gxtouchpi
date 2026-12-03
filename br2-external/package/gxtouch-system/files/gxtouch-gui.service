@@ -1,0 +1,16 @@
+[Unit]
+Description=Victron gui-v2 on the GX Touch
+After=gxtouch-config.service gxtouch-bridge.service systemd-udevd.service
+Wants=gxtouch-bridge.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/libexec/gxtouch/gxtouch-gui
+ExecStopPost=/usr/libexec/gxtouch/gxtouch-gui --exited
+Restart=always
+RestartSec=2
+# Same limit Venus OS applies to gui-v2 (softlimit -d).
+LimitDATA=768M
+
+[Install]
+WantedBy=multi-user.target

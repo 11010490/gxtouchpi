@@ -1,0 +1,28 @@
+#!/bin/sh
+# Reboot into USB device boot (rpiboot) so the SD card can be rewritten from a
+# computer without removing it.
+#
+# The Zero 2 W boot ROM only falls back to USB device boot when the SD card has
+# no bootcode.bin, so this renames it and reboots. scripts/flash.sh restores
+# it (or writes a new image). Until then the Pi waits for rpiboot at power-on.
+
+set -eu
+
+if [ "${1:-}" != "-y" ]; then
+	cat <<EOF
+This makes the SD card unbootable and reboots into USB device mode.
+Afterwards connect the Pi's USB data port to a computer and run
+  sudo scripts/flash.sh <image>      write a new image
+  sudo scripts/flash.sh --restore    just make the SD card bootable again
+EOF
+	printf 'Continue? [y/N] '
+	read -r answer
+	[ "$answer" = y ] || [ "$answer" = Y ] || exit 1
+fi
+
+mount -o remount,rw /boot
+mv /boot/bootcode.bin /boot/bootcode.bin.rpiboot
+sync
+mount -o remount,ro /boot
+echo "Rebooting into USB device mode"
+systemctl reboot

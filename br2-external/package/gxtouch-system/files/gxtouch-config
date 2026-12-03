@@ -1,0 +1,169 @@
+#!/bin/sh
+# Apply the user settings in /boot/gxtouch.txt.
+#
+# The root filesystem is read-only, so everything generated here lives in
+# /run/gxtouch (and /run/systemd/network). Runs once, early in boot, before
+# networking, the bridge and the GUI start.
+
+set -eu
+
+CONF=/boot/gxtouch.txt
+RUN=/run/gxtouch
+
+umask 022
+mkdir -p "$RUN/venus" /run/systemd/network
+install -d -m 0700 "$RUN/ssh"
+
+log() { echo "gxtouch-config: $*"; }
+
+WIFI_SSID=
+WIFI_PASSWORD=
+WIFI_COUNTRY=
+IP_ADDRESS=
+GATEWAY=
+DNS=
+HOSTNAME=gxtouch
+CERBO_HOST=
+CERBO_PORTAL_ID=
+CERBO_PASSWORD=
+CERBO_MQTT_TLS=auto
+CERBO_MQTT_PORT=
+GUI_RENDERER=gpu
+
+trim() {
+	t=$1
+	t=${t#"${t%%[![:space:]]*}"}
+	t=${t%"${t##*[![:space:]]}"}
+	printf '%s' "$t"
+}
+
+if [ -r "$CONF" ]; then
+	while IFS= read -r line || [ -n "$line" ]; do
+		# Files edited on Windows end lines with CR LF.
+		line=${line%"$(printf '\r')"}
+		case $line in
+			'' | '#'* | ';'*) continue ;;
+			*=*) ;;
+			*) log "ignoring line without '=': $line"; continue ;;
+		esac
+		key=$(trim "${line%%=*}")
+		value=$(trim "${line#*=}")
+		case $value in
+			\"*\") value=${value#\"}; value=${value%\"} ;;
+		esac
+		case $key in
+			WIFI_SSID | WIFI_PASSWORD | WIFI_COUNTRY | IP_ADDRESS | GATEWAY | DNS | \
+			HOSTNAME | CERBO_HOST | CERBO_PORTAL_ID | CERBO_PASSWORD | \
+			CERBO_MQTT_TLS | CERBO_MQTT_PORT | GUI_RENDERER)
+				# $key comes from the list above; the value is never evaluated.
+				eval "$key=\$value"
+				;;
+			*) log "unknown setting '$key'" ;;
+		esac
+	done < "$CONF"
+else
+	log "$CONF not found, using defaults"
+fi
+
+# --- Hostname (also announced over mDNS as <name>.local) ---------------------
+case $HOSTNAME in
+	*[!A-Za-z0-9-]* | '' | -*) log "invalid HOSTNAME '$HOSTNAME', using gxtouch"; HOSTNAME=gxtouch ;;
+esac
+hostname "$HOSTNAME"
+
+# --- Wi-Fi ------------------------------------------------------------------
+rm -f "$RUN/wpa_supplicant.conf"
+if [ -n "$WIFI_SSID" ]; then
+	ssid_hex=$(printf '%s' "$WIFI_SSID" | od -An -tx1 | tr -d ' \n')
+	psk=
+	if [ -n "$WIFI_PASSWORD" ]; then
+		if printf '%s' "$WIFI_PASSWORD" | grep -Eq '^[0-9A-Fa-f]{64}$'; then
+			psk=$WIFI_PASSWORD
+		else
+			psk=$(wpa_passphrase "$WIFI_SSID" "$WIFI_PASSWORD" |
+				sed -n 's/^[[:space:]]*psk=\([0-9a-f]\{64\}\)$/\1/p')
+			[ -n "$psk" ] || log "WIFI_PASSWORD must be 8 to 63 characters; Wi-Fi not configured"
+		fi
+	fi
+	if [ -z "$WIFI_PASSWORD" ] || [ -n "$psk" ]; then
+		(
+			umask 077
+			{
+				echo "update_config=0"
+				case $WIFI_COUNTRY in
+					[A-Za-z][A-Za-z]) echo "country=$(echo "$WIFI_COUNTRY" | tr a-z A-Z)" ;;
+					'') ;;
+					*) log "invalid WIFI_COUNTRY '$WIFI_COUNTRY'" >&2 ;;
+				esac
+				echo "network={"
+				echo "	ssid=$ssid_hex"
+				echo "	scan_ssid=1"
+				if [ -n "$psk" ]; then
+					# Plain WPA2-PSK without PMF, the most compatible
+					# setting for the Pi's Broadcom Wi-Fi firmware.
+					echo "	key_mgmt=WPA-PSK"
+					echo "	psk=$psk"
+				else
+					echo "	key_mgmt=NONE"
+				fi
+				echo "}"
+			} > "$RUN/wpa_supplicant.conf"
+		)
+		log "Wi-Fi network: $WIFI_SSID"
+	fi
+fi
+
+# --- Static address (default is DHCP plus link-local) ------------------------
+rm -f /run/systemd/network/10-gxtouch-static.network
+if [ -n "$IP_ADDRESS" ]; then
+	if [ -n "$WIFI_SSID" ]; then
+		match="wlan0"
+	else
+		match="en* eth*"
+	fi
+	{
+		echo "[Match]"
+		echo "Name=$match"
+		echo "[Network]"
+		echo "Address=$IP_ADDRESS"
+		[ -z "$GATEWAY" ] || echo "Gateway=$GATEWAY"
+		for d in $(echo "$DNS" | tr ',' ' '); do echo "DNS=$d"; done
+		echo "MulticastDNS=yes"
+	} > /run/systemd/network/10-gxtouch-static.network
+	log "static address $IP_ADDRESS on $match"
+fi
+
+# --- SSH: enabled by an authorized_keys file on the boot partition ------------
+rm -f "$RUN/ssh-enabled" "$RUN/ssh/authorized_keys"
+if [ -s /boot/authorized_keys ]; then
+	tr -d '\r' < /boot/authorized_keys > "$RUN/ssh/authorized_keys"
+	chmod 0600 "$RUN/ssh/authorized_keys"
+	touch "$RUN/ssh-enabled"
+	log "SSH enabled for root (key login only)"
+fi
+
+# --- Cerbo GX connection (read by gxtouch-bridge, values verbatim) ------------
+case $CERBO_MQTT_TLS in
+	auto | on | off) ;;
+	*) log "invalid CERBO_MQTT_TLS '$CERBO_MQTT_TLS', using auto"; CERBO_MQTT_TLS=auto ;;
+esac
+(
+	umask 077
+	{
+		echo "CERBO_HOST=$CERBO_HOST"
+		echo "CERBO_PORTAL_ID=$CERBO_PORTAL_ID"
+		echo "CERBO_PASSWORD=$CERBO_PASSWORD"
+		echo "CERBO_MQTT_TLS=$CERBO_MQTT_TLS"
+		echo "CERBO_MQTT_PORT=$CERBO_MQTT_PORT"
+	} > "$RUN/bridge.conf"
+)
+pw_state="not set"
+[ -z "$CERBO_PASSWORD" ] || pw_state="set"
+log "Cerbo: ${CERBO_HOST:-auto-discover}${CERBO_PORTAL_ID:+ (portal $CERBO_PORTAL_ID)}, TLS $CERBO_MQTT_TLS, password $pw_state"
+
+# --- GUI ----------------------------------------------------------------------
+case $GUI_RENDERER in
+	gpu | software) ;;
+	*) log "invalid GUI_RENDERER '$GUI_RENDERER', using gpu"; GUI_RENDERER=gpu ;;
+esac
+echo "GUI_RENDERER=$GUI_RENDERER" > "$RUN/gui.env"

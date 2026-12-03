@@ -1,0 +1,17 @@
+[Unit]
+Description=MQTT bridge between gui-v2 and the Cerbo GX
+After=gxtouch-config.service network.target
+Wants=network.target
+
+[Service]
+ExecStart=/usr/bin/gxtouch-bridge --config /etc/gxtouch/gui-v2.version --config /run/gxtouch/bridge.conf
+Environment=LANG=C.UTF-8
+Restart=always
+RestartSec=2
+ProtectSystem=strict
+ReadWritePaths=/data /run/gxtouch
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
