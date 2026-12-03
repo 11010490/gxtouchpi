@@ -3,6 +3,9 @@
 # a hash of uncommitted changes. The same sources give the same ID, so
 # update-pi.sh and auto-update.sh can tell whether a build is new.
 # Buildroot's post-build.sh writes it to /etc/gxtouch/build-id in the image.
+#
+#   build-id.sh --time   the commit's time instead (seconds since 1970), for
+#                        /etc/gxtouch/build-time
 
 set -eu
 
@@ -11,6 +14,11 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 # The build container runs as another user than the checkout's owner.
 git() { command git -c safe.directory='*' "$@"; }
+
+if [ "${1:-}" = --time ]; then
+	git log -1 --format=%ct
+	exit 0
+fi
 
 id=$(git describe --always --tags)
 # Uncommitted changes, including new files git does not know yet.

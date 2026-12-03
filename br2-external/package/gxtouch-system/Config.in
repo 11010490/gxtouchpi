@@ -16,6 +16,14 @@ config BR2_PACKAGE_GXTOUCH_SYSTEM
 	select BR2_PACKAGE_UBOOT_TOOLS
 	select BR2_PACKAGE_UBOOT_TOOLS_FWPRINTENV
 	select BR2_PACKAGE_ZSTD
+	# Updates fetched from the internet (gxtouch-update --fetch): curl
+	# with the usual certificate authorities, ssh-keygen -Y verify for
+	# their signature.
+	select BR2_PACKAGE_LIBCURL
+	select BR2_PACKAGE_LIBCURL_CURL
+	select BR2_PACKAGE_CA_CERTIFICATES
+	select BR2_PACKAGE_OPENSSH
+	select BR2_PACKAGE_OPENSSH_KEY_UTILS
 	help
 	  Boot-time configuration from /boot/gxtouch.txt, systemd
 	  services for the bridge, the GUI and Wi-Fi, HDMI hotplug

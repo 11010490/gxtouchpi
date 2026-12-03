@@ -105,6 +105,10 @@ BR2_PACKAGE_HOST_KMOD_XZ=y
 BR2_PACKAGE_GXDISP_BACKLIGHT=y
 BR2_PACKAGE_GXTOUCH_OVERLAY=y
 BR2_PACKAGE_GXTOUCH_SYSTEM=y
+# gxtouch-system uses OpenSSH's ssh-keygen to check update signatures; SSH
+# itself is dropbear.
+# BR2_PACKAGE_OPENSSH_CLIENT is not set
+# BR2_PACKAGE_OPENSSH_SERVER is not set
 
 # SD card image: boot (vfat), system slots A and B (ext4, read-only), data
 # (ext4); see board/gxtouchpi/genimage.cfg.

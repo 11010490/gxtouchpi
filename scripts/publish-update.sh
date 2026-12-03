@@ -1,0 +1,121 @@
+#!/bin/bash
+# Publish the built system for the Pi to fetch and install by itself.
+#
+#   scripts/publish-update.sh             sign this build with the YubiKey and upload it
+#   scripts/publish-update.sh --new-key   create the signing key on a YubiKey
+#   scripts/publish-update.sh --dir DIR   sign, but write the files to DIR instead
+#   options: --key FILE  signing key (default ~/.ssh/id_ed25519_sk_rk_gxtouch-update,
+#                        the name ssh-keygen -K gives it when getting it back)
+#
+# Uploads a release of github.com/$REPO with the compressed system
+# (rootfs.ext4.zst) and its description (update.txt: build, commit time,
+# SHA256, boot partition hash) signed with the YubiKey (update.txt.sig). The
+# Pi checks hourly (gxtouch-update --fetch) and installs a newer build whose
+# signature matches a key built into its system
+# (br2-external/package/gxtouch-system/files/update-signers), with the same
+# trial and rollback as update-pi.sh. Signing needs the YubiKey and your
+# fingerprint, so an update the Pi accepts cannot come from anyone else, even
+# with access to the GitHub account.
+#
+# Exit status: 0 published or published before, 1 failed, 2 not possible now
+# (no YubiKey or key, build not of a clean main).
+
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+IMAGES=$ROOT/build/output/images
+TARGET=$ROOT/build/output/target
+SIGNERS_SRC=$ROOT/br2-external/package/gxtouch-system/files/update-signers
+SIGNERS=$TARGET/usr/lib/gxtouch/update-signers
+REPO=11010490/gxtouchpi-updates
+NS=gxtouch-update
+key=$HOME/.ssh/id_ed25519_sk_rk_$NS
+new_key=0
+dir=
+
+die() { echo "publish-update.sh: $1" >&2; exit "${2:-1}"; }
+notify() { command -v notify-send > /dev/null && notify-send -a "GX Touch" "$1" "$2" 2> /dev/null || true; }
+yubikey_present() { grep -qx 1050 /sys/bus/usb/devices/*/idVendor 2> /dev/null; }
+
+while [ $# -gt 0 ]; do
+	case $1 in
+	--new-key) new_key=1 ;;
+	--dir) dir=$2; shift ;;
+	--key) key=$2; shift ;;
+	*) die "unknown option $1 (see the top of this script)" 2 ;;
+	esac
+	shift
+done
+
+if [ "$new_key" = 1 ]; then
+	[ ! -e "$key" ] || die "$key exists already"
+	yubikey_present || die "plug in your YubiKey" 2
+	echo "Creating the update signing key on your YubiKey: enter its PIN and touch the sensor when asked."
+	# resident: ssh-keygen -K gets the key file back from the YubiKey;
+	# verify-required: each signature needs your fingerprint (or the PIN).
+	ssh-keygen -q -t ed25519-sk -O resident -O verify-required -O application=ssh:$NS \
+		-C "$NS $(date +%F)" -N '' -f "$key"
+	echo "$NS namespaces=\"$NS\" $(cut -d' ' -f1,2 "$key.pub") $(date +%F)" >> "$SIGNERS_SRC"
+	cat <<-EOF
+		Created $key and added it to ${SIGNERS_SRC#"$ROOT/"}.
+		Next: commit that file, scripts/build.sh, then scripts/update-pi.sh: from
+		that build on the Pi accepts updates you sign. If $key is lost, get it
+		back from the YubiKey: cd ~/.ssh && ssh-keygen -K
+	EOF
+	exit 0
+fi
+
+image=$IMAGES/rootfs.ext4
+[ -r "$image" ] || die "no build in $IMAGES (run scripts/build.sh)" 2
+build=$(cat "$TARGET/etc/gxtouch/build-id")
+cd "$ROOT"
+# Only what is on main and committed is published (as in auto-update.sh).
+[ "$(git branch --show-current)" = main ] && [ -z "$(git status --porcelain)" ] ||
+	die "only a build of a clean main is published (commit your changes, check out main)" 2
+[ "$(scripts/build-id.sh)" = "$build" ] ||
+	die "the build ($build) is not of these sources ($(scripts/build-id.sh)): run scripts/build.sh" 2
+[ -r "$key" ] || die "no signing key $key (--new-key to create one, or get it back from the YubiKey: cd ~/.ssh && ssh-keygen -K)" 2
+# A Pi running this build must accept the next update too.
+grep -qF "$(cut -d' ' -f2 "$key.pub")" "$SIGNERS" ||
+	die "build $build does not accept updates signed with $key: add it with --new-key, then build"
+
+if [ -z "$dir" ] && gh release view "$build" --repo "$REPO" > /dev/null 2>&1; then
+	echo "Build $build is published already."
+	exit 0
+fi
+if grep -q -- '-sk' "$key.pub" && ! yubikey_present; then
+	die "plug in your YubiKey to sign build $build" 2
+fi
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+venus=$(sed -n 's/^VENUS_RELEASE=//p' "$TARGET/etc/gxtouch/gui-v2.version")
+cat > "$work/update.txt" <<-EOF
+	format=1
+	build=$build
+	time=$(cat "$TARGET/etc/gxtouch/build-time")
+	venus=$venus
+	size=$(stat -L -c %s "$image")
+	sha256=$(sha256sum < "$image" | cut -d' ' -f1)
+	boot_hash=$(cat "$IMAGES/boot-files.sha256")
+EOF
+echo "Signing build $build: touch your YubiKey's sensor when it blinks"
+notify "Sign the display update" "Touch your YubiKey's sensor to publish build $build"
+ssh-keygen -q -Y sign -f "$key" -n "$NS" "$work/update.txt"
+ssh-keygen -Y verify -f "$SIGNERS" -I "$NS" -n "$NS" -s "$work/update.txt.sig" < "$work/update.txt" > /dev/null ||
+	die "the signature does not check out against build $build's update keys"
+
+echo "Compressing the system (about a minute)"
+# stdin: zstd skips symbolic links given by name, and rootfs.ext4 is one.
+zstd -q -19 -T0 -c < "$image" > "$work/rootfs.ext4.zst"
+
+if [ -n "$dir" ]; then
+	mkdir -p "$dir"
+	cp "$work/rootfs.ext4.zst" "$work/update.txt" "$work/update.txt.sig" "$dir/"
+	echo "Wrote build $build to $dir."
+	exit 0
+fi
+gh release create "$build" --repo "$REPO" --latest --title "$build (Venus OS $venus)" \
+	--notes "System for the GX Touch display (Venus OS $venus). The display installs it only if update.txt.sig checks out against its update keys." \
+	"$work/rootfs.ext4.zst" "$work/update.txt" "$work/update.txt.sig" > /dev/null
+echo "Published build $build (Venus OS $venus): the Pi installs it within about an hour while connected to the Cerbo."

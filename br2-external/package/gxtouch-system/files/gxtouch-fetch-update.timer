@@ -1,0 +1,10 @@
+[Unit]
+Description=Check hourly for a newer signed system
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=1h
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

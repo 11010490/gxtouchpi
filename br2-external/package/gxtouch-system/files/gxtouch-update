@@ -1,6 +1,7 @@
 #!/bin/sh
-# Install a new system into the other system slot. scripts/update-pi.sh on the
-# build computer runs this over SSH.
+# Install a new system into the other system slot: one scripts/update-pi.sh
+# on the build computer sends over SSH, or one scripts/publish-update.sh
+# published (gxtouch-fetch-update.timer runs --fetch hourly).
 #
 #   gxtouch-update --status      key=value lines: slot, build, slot counters, ...
 #   gxtouch-update --boot-hash   hash of the boot partition's files
@@ -8,11 +9,20 @@
 #       Read a zstd-compressed system image from stdin, write it to the other
 #       slot, read it back to check it, then reboot into it on trial:
 #       gxtouch-slot-check keeps it once gui-v2 runs, or goes back.
+#   gxtouch-update --fetch
+#       Install the newest published system if its description (update.txt)
+#       is signed with a key in $SIGNERS, it is of a later commit than this
+#       system, it did not fail here before, it keeps the boot partition and
+#       gui-v2 is connected to the Cerbo (so it can prove itself).
 #
 # Slot A is /dev/mmcblk0p2, slot B /dev/mmcblk0p3. U-Boot (boot.cmd) tells
 # Linux which one it booted with gxtouch.slot= on the kernel command line.
 
 set -eu
+
+RELEASES=https://github.com/11010490/gxtouchpi-updates/releases
+# ssh-keygen allowed signers: the YubiKey keys of publish-update.sh.
+SIGNERS=/usr/lib/gxtouch/update-signers
 
 die() { echo "gxtouch-update: $*" >&2; exit 1; }
 
@@ -69,7 +79,11 @@ case ${1:-} in
 	[ $# -eq 4 ] || die "usage: gxtouch-update --install SHA256 SIZE BUILD_ID"
 	sha=$2 size=$3 build=$4
 	[ -n "$slot" ] || die "this system was not started by U-Boot with a slot: flash the card by cable"
+	# One at a time: update-pi.sh and the timer may both bring one.
+	exec 9> /run/gxtouch-update.lock
+	flock -n 9 || die "another update is being installed"
 	[ "$(env_get GXTOUCH_TRIAL)" != "$slot" ] || die "slot $slot is still on trial; try again once it is kept"
+	[ -z "$(env_get GXTOUCH_TRIAL)" ] || die "slot $(env_get GXTOUCH_TRIAL) was just installed and is about to be tried"
 	# Partition size in 512-byte sectors (BusyBox has no blockdev).
 	slot_bytes=$(($(cat "/sys/class/block/${part#/dev/}/size") * 512))
 	[ "$size" -le "$slot_bytes" ] || die "the image ($size bytes) does not fit in slot $other ($slot_bytes bytes)"
@@ -91,8 +105,54 @@ case ${1:-} in
 	# Reboot after this SSH session has ended.
 	systemd-run --quiet --on-active=3 systemctl reboot
 	;;
+--fetch)
+	grep -q '^[^#]' "$SIGNERS" 2> /dev/null || {
+		echo "this system has no update signing key (scripts/publish-update.sh --new-key); not checking for updates"
+		exit 0
+	}
+	[ -n "$slot" ] || die "this system was not started by U-Boot with a slot: flash the card by cable"
+	dir=$(mktemp -d)
+	trap 'rm -rf "$dir"' EXIT
+	download() { curl -fsSL --proto =https --max-time 60 -o "$dir/$1" "$RELEASES/latest/download/$1"; }
+	download update.txt && download update.txt.sig ||
+		die "cannot download the newest update's description from $RELEASES"
+	ssh-keygen -Y verify -f "$SIGNERS" -I gxtouch-update -n gxtouch-update \
+		-s "$dir/update.txt.sig" < "$dir/update.txt" > /dev/null 2>&1 ||
+		die "the newest update is not signed with an update key of this system; not installing it"
+
+	field() { sed -n "s/^$1=//p" "$dir/update.txt"; }
+	valid() { printf '%s' "$2" | grep -qx "$1"; }
+	build=$(field build) time=$(field time) venus=$(field venus)
+	size=$(field size) sha=$(field sha256) hash=$(field boot_hash)
+	[ "$(field format)" = 1 ] && valid '[A-Za-z0-9._-]\{1,100\}' "$build" &&
+		valid '[0-9]\{1,12\}' "$time" && valid '[0-9]\{1,12\}' "$size" &&
+		valid '[0-9a-f]\{64\}' "$sha" && valid '[0-9a-f]\{64\}' "$hash" ||
+		die "the newest update's description is not in a format this system knows"
+
+	running=$(cat /etc/gxtouch/build-id)
+	if [ "$build" = "$running" ]; then
+		echo "build $build, the newest, runs already"
+	elif [ "$time" -le "$(cat /etc/gxtouch/build-time 2> /dev/null || echo 0)" ]; then
+		echo "the newest update, build $build, is not of a later commit than this build ($running); not installing it"
+	elif [ "$build" = "$(env_get GXTOUCH_FAILED_BUILD)" ]; then
+		echo "build $build did not work here before and was rolled back; waiting for a newer one"
+	elif [ "$hash" != "$(boot_hash)" ]; then
+		echo "build $build changes the boot partition (firmware, device tree or U-Boot): flash it by cable"
+	elif [ -n "$(env_get GXTOUCH_TRIAL)" ]; then
+		echo "slot $(env_get GXTOUCH_TRIAL) is on trial; checking again later"
+	elif [ "$(systemctl is-active gxtouch-gui.service)" != active ] ||
+		! grep -q '"connected": *true' /run/gxtouch-bridge/status.json 2> /dev/null; then
+		echo "build $build is available, but gui-v2 is not running connected to the Cerbo, so it could not prove itself; checking again later"
+	else
+		echo "Installing build $build (Venus OS $venus) over build $running"
+		# --install checks what it wrote against the signed SHA256, so a
+		# broken or altered download is not booted.
+		curl -fsSL --proto =https --max-time 3600 --speed-limit 1024 --speed-time 120 \
+			"$RELEASES/download/$build/rootfs.ext4.zst" | "$0" --install "$sha" "$size" "$build"
+	fi
+	;;
 *)
-	echo "usage: gxtouch-update --status | --boot-hash | --install SHA256 SIZE BUILD_ID" >&2
+	echo "usage: gxtouch-update --status | --boot-hash | --install SHA256 SIZE BUILD_ID | --fetch" >&2
 	exit 2
 	;;
 esac

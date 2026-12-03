@@ -13,10 +13,13 @@
 #      for a new gui-v2; skipped on battery, and a build that failed is not
 #      retried until the sources change);
 #   3. updates the Pi when it is reachable and runs another build
-#      (update-pi.sh, with automatic rollback on the Pi).
+#      (update-pi.sh, with automatic rollback on the Pi);
+#   4. publishes the build for the Pi to fetch by itself when it is not in
+#      reach (publish-update.sh): asks you to touch the YubiKey, or to plug
+#      it in (once per build).
 # The Cerbo updates itself from the same release feed, usually the night a
 # release comes out; the display follows the next time this runs with the
-# Pi in reach.
+# Pi in reach, or within an hour of publishing.
 #
 # Log: journalctl --user -u gxtouch-auto-update
 
@@ -139,4 +142,20 @@ case ${PIPESTATUS[0]} in
 	;;
 *) notify "GX Touch display update failed" "$(tail -n 1 "$STATE/update.log")" ;;
 esac
+
+# 4. Publish it for the Pi to fetch by itself (signed with the YubiKey).
+if [ "$(cat "$STATE/published" 2> /dev/null)" != "$want" ]; then
+	scripts/publish-update.sh 2>&1 | tee "$STATE/publish.log"
+	case ${PIPESTATUS[0]} in
+	0) echo "$want" > "$STATE/published" ;;
+	2)
+		# Once per build: the YubiKey may stay unplugged for days.
+		if [ "$(cat "$STATE/publish-notified" 2> /dev/null)" != "$want" ]; then
+			notify "GX Touch update not published" "$(tail -n 1 "$STATE/publish.log")"
+			echo "$want" > "$STATE/publish-notified"
+		fi
+		;;
+	*) notify "GX Touch update not published" "$(tail -n 1 "$STATE/publish.log")" ;;
+	esac
+fi
 exit 0

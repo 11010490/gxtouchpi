@@ -17,9 +17,11 @@ fstab_add /dev/mmcblk0p1 /boot vfat ro,noatime,fmask=0177,dmask=0077,nofail 0
 # U-Boot booted as root.
 fstab_add /dev/mmcblk0p4 /data ext4 rw,noatime,nofail,x-systemd.device-timeout=10s 2
 
-# Which build this is, for scripts/update-pi.sh.
+# Which build this is, for scripts/update-pi.sh, and its commit's time: the
+# Pi only fetches updates of a later commit (gxtouch-update --fetch).
 mkdir -p "$TARGET_DIR/etc/gxtouch"
 "$BR2_EXTERNAL_GXTOUCHPI_PATH/../scripts/build-id.sh" > "$TARGET_DIR/etc/gxtouch/build-id"
+"$BR2_EXTERNAL_GXTOUCHPI_PATH/../scripts/build-id.sh" --time > "$TARGET_DIR/etc/gxtouch/build-time"
 
 # No password logins; SSH uses keys from /boot/authorized_keys.
 sed -i 's/^root:[^:]*:/root:*:/' "$TARGET_DIR/etc/shadow"

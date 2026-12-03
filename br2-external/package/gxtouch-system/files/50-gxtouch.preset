@@ -4,6 +4,7 @@ enable gxtouch-gui.service
 enable gxtouch-wifi.service
 enable gxtouch-bootlog.timer
 enable gxtouch-gui-watchdog.timer
+enable gxtouch-fetch-update.timer
 enable gxtouch-firewall.service
 enable gxtouch-slot-check.service
 enable dropbear.service

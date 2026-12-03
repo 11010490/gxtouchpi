@@ -1,0 +1,6 @@
+[Unit]
+Description=Install a newer signed system published for this display
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/gxtouch-update --fetch

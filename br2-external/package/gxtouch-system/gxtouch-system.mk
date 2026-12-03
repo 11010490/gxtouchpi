@@ -47,6 +47,7 @@ define GXTOUCH_SYSTEM_INSTALL_TARGET_CMDS
 		$(TARGET_DIR)/usr/lib/systemd/system/systemd-tmpfiles-setup.service.d/gxtouch.conf
 	$(INSTALL) -D -m 0644 $(@D)/brcmfmac.conf $(TARGET_DIR)/usr/lib/modprobe.d/brcmfmac.conf
 	$(INSTALL) -D -m 0644 $(@D)/firewall.nft $(TARGET_DIR)/usr/lib/gxtouch/firewall.nft
+	$(INSTALL) -D -m 0644 $(@D)/update-signers $(TARGET_DIR)/usr/lib/gxtouch/update-signers
 	$(INSTALL) -D -m 0644 $(@D)/dropbear-gxtouch.conf \
 		$(TARGET_DIR)/usr/lib/systemd/system/dropbear.service.d/gxtouch.conf
 	$(INSTALL) -D -m 0644 $(@D)/dropbear.default $(TARGET_DIR)/etc/default/dropbear
@@ -61,10 +62,10 @@ define GXTOUCH_SYSTEM_INSTALL_TARGET_CMDS
 endef
 
 define GXTOUCH_SYSTEM_INSTALL_INIT_SYSTEMD
-	$(foreach unit,gxtouch-config gxtouch-bridge gxtouch-gui gxtouch-wifi gxtouch-bootlog gxtouch-firewall gxtouch-gui-watchdog gxtouch-slot-check, \
+	$(foreach unit,gxtouch-config gxtouch-bridge gxtouch-gui gxtouch-wifi gxtouch-bootlog gxtouch-firewall gxtouch-gui-watchdog gxtouch-slot-check gxtouch-fetch-update, \
 		$(INSTALL) -D -m 0644 $(@D)/$(unit).service \
 			$(TARGET_DIR)/usr/lib/systemd/system/$(unit).service$(sep))
-	$(foreach timer,gxtouch-bootlog gxtouch-gui-watchdog, \
+	$(foreach timer,gxtouch-bootlog gxtouch-gui-watchdog gxtouch-fetch-update, \
 		$(INSTALL) -D -m 0644 $(@D)/$(timer).timer \
 			$(TARGET_DIR)/usr/lib/systemd/system/$(timer).timer$(sep))
 endef

@@ -1,0 +1,4 @@
+# Keys gxtouch-update --fetch accepts update signatures from (ssh-keygen
+# "allowed signers" format): YubiKey keys, added by
+# scripts/publish-update.sh --new-key. With none, the Pi does not fetch
+# updates; scripts/update-pi.sh still works.
