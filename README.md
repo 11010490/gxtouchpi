@@ -29,8 +29,9 @@ flowchart LR
 
 **Contents:** [Quick start](#quick-start) ·
 [What you need](#what-you-need) · [Build](#build) · [Flash](#flash) ·
-[Settings](#settings-gxtouchtxt) ·
+[Settings](#settings-gxtouchtxt) · [Security](#security) ·
 [Keeping the GUI in step with the Cerbo](#keeping-the-gui-in-step-with-the-cerbo) ·
+[Keeping the system up to date](#keeping-the-system-up-to-date) ·
 [Troubleshooting](#troubleshooting) · [How it works](#how-it-works) ·
 [Layout](#repository-layout)
 
@@ -177,14 +178,33 @@ The settings live in `gxtouch.txt` on the boot partition. Set them with
 | `WIFI_SSID`, `WIFI_PASSWORD`, `WIFI_COUNTRY` | Wi-Fi (2.4 GHz, WPA2 or open). `WIFI_COUNTRY` is the two-letter country code. Leave empty for USB Ethernet. |
 | `IP_ADDRESS`, `GATEWAY`, `DNS` | Static address; default is DHCP. A direct Ethernet cable to the Cerbo also works (link-local). |
 | `CERBO_HOST` | Empty: find the Cerbo automatically. Otherwise its address or name. |
-| `CERBO_PORTAL_ID` | Pick one GX device when there are several on the network. |
+| `CERBO_PORTAL_ID` | The Cerbo's portal ID. Empty: pair with the first GX device found and stay with it. |
 | `CERBO_PASSWORD` | Security profile password; empty for "Unsecured". |
-| `CERBO_MQTT_TLS` | `auto` (default: TLS on 8883, plain 1883 only if 8883 is closed), `on`, `off`. |
+| `CERBO_MQTT_TLS` | `on` (recommended), `off`, or `auto` (default): TLS on 8883, plain 1883 only if 8883 is closed and no Cerbo has been paired yet. |
 | `GUI_RENDERER` | `gpu` (default) or `software`. Software rendering does not draw gui-v2's shader effects; use it only to diagnose. |
 | `HOSTNAME` | Network name, reachable as `<name>.local` (default `gxtouch`). |
 
 The passwords are readable by root on the Pi and by anyone holding the SD
-card.
+card. Setting `CERBO_MQTT_TLS=on` and `CERBO_PORTAL_ID` closes the remaining
+gaps before the first pairing (see [Security](#security)).
+
+## Security
+
+| Area | What the image does |
+|---|---|
+| Network | An inbound firewall (nftables) drops everything except replies to the Pi's own connections, DHCP, mDNS, SSDP replies and SSH from private and link-local addresses. Only SSH and mDNS listen at all. |
+| SSH | Only when keys were given when flashing; key login only, no passwords. |
+| Cerbo connection | TLS, with the Cerbo's certificate pinned on the first connection. Once paired, the bridge talks only to that Cerbo and only over TLS, also with `CERBO_MQTT_TLS=auto`: it never sends the password unencrypted, and another device posing as a Cerbo is ignored. |
+| Services | The bridge (`gxbridge`) and gui-v2 (`gxgui`) run as their own unprivileged users with systemd sandboxing: no capabilities, read-only system, a seccomp system-call filter. Only the display setup before gui-v2 starts runs as root. |
+| System | Read-only root file system. The kernel is trimmed to the drivers this board uses: no USB storage, NFS or USB gadget support, 62 modules instead of about 1800. |
+| Secrets | The Wi-Fi and Cerbo passwords are in `gxtouch.txt` on the SD card. The Cerbo password gives full control of the power system (as the touch screen does), so mount the Pi where the card is not easy to take out. |
+
+To pair with a different Cerbo (replaced, or factory reset), delete the pin
+and restart the bridge, or flash with `--full`:
+
+```sh
+ssh root@gxtouch.local 'rm /data/gxtouch/cerbo-tls.json && systemctl restart gxtouch-bridge'
+```
 
 ## Keeping the GUI in step with the Cerbo
 
@@ -207,6 +227,30 @@ Pi is reflashed it keeps working; `gxtouch-bridge` logs a warning and
 When the Cerbo reboots (an update takes about a minute), the screen shows that
 it is disconnected and reconnects by itself.
 
+## Keeping the system up to date
+
+Rebuild and reflash every few months for security fixes. The Pi Zero 2 W has
+no firmware chip to update: its boot firmware and the Wi-Fi firmware are on
+the SD card and come with the image.
+
+| Part | Pinned in | Update to |
+|---|---|---|
+| Buildroot 2025.02 LTS (security fixes until March 2028) | `BR_VERSION`, `BR_SHA256` in `scripts/build.sh` | the latest 2025.02.x release |
+| Linux, Raspberry Pi 6.12 LTS | the tarball in `gxtouchpi_defconfig`, its hash in `br2-external/patches/linux/linux.hash` | the newest `rpi-6.12.y` commit, then run `scripts/kernel-config.sh` |
+| Boot firmware | `br2-external/buildroot-patches/0001-rpi-firmware-*.patch` | a [raspberrypi/firmware](https://github.com/raspberrypi/firmware) release built with a 6.12 kernel |
+| gui-v2 | `venus-gui-v2.mk` | the Cerbo's release (see above) |
+
+`make br-pkg-stats` writes a list of the packages with known vulnerabilities
+to `build/output/pkg-stats.html`.
+
+`scripts/kernel-config.sh` regenerates the trimmed kernel configuration
+(`board/gxtouchpi/linux.config`) from Raspberry Pi's `bcm2709_defconfig`, the
+modules a running Pi uses (`board/gxtouchpi/kernel-modules.lsmod`) and
+`board/gxtouchpi/linux.fragment`. A driver that should be available, e.g.
+for another USB Ethernet adapter, goes into the module list or the fragment.
+`build.sh` applies `br2-external/buildroot-patches/` to Buildroot itself and
+unpacks Buildroot again when they change.
+
 ## Differences from a GX Touch on the Cerbo
 
 - For the first seconds after power-on the screen shows a striped, garbled
@@ -218,9 +262,8 @@ it is disconnected and reconnects by itself.
   VRM's remote console does not change this screen.
 - The classic UI is not available; this screen always runs gui-v2.
 - GUI add-ons installed on the Cerbo (`/data/apps`) are not on the Pi.
-- The Cerbo's TLS certificate is pinned on the first connection. After a
-  factory reset or a new Cerbo, delete `/data/gxtouch/cerbo-tls.json` on the Pi
-  or flash with `--full`.
+- The Cerbo's TLS certificate is pinned on the first connection, and the
+  display stays paired with that Cerbo (see [Security](#security)).
 
 ## Troubleshooting
 
@@ -233,6 +276,7 @@ ssh root@gxtouch.local
 gxtouch-status                               # versions, Cerbo connection, display, touch, network
 journalctl -b -u gxtouch-bridge -u gxtouch-gui
 journalctl -b -u gxtouch-wifi                # Wi-Fi
+nft list ruleset                             # firewall
 ```
 
 ### When the Pi is not on the network
@@ -265,6 +309,8 @@ messages; no login).
 | "Disconnected", then reconnects | The Cerbo rebooted or updated, or the network dropped. |
 | `gui-v2 ... is from vX` warning in the bridge log | The Cerbo runs a different Venus OS release: [update the GUI](#keeping-the-gui-in-step-with-the-cerbo). |
 | Bridge cannot log in | `CERBO_PASSWORD` does not match the Cerbo's security profile, or MQTT access is off on the Cerbo. |
+| `ignoring GX device ...: not the paired Cerbo` | The display is paired with another Cerbo. If this one replaced it, [pair again](#security). |
+| `TLS certificate changed` | The Cerbo was reset or replaced, or something else answers at its address. If it is your Cerbo, [pair again](#security). |
 | Faint stripes in one area while running | Check the GX Touch on the Cerbo itself. On one GX Touch 70 the same stripes showed on both, so they came from the panel, not the Pi. |
 
 ## How it works
@@ -278,7 +324,7 @@ messages; no login).
 | `gxtouch-bridge` | Local MQTT endpoint for gui-v2. Finds the Cerbo (UPnP/SSDP, or `venus.local`), connects with TLS and the security profile password, pins its certificate and relays everything. It answers for the two display settings the Cerbo cannot know about when the display is not attached to it (`Settings/Gui/Brightness`, `Settings/Gui/AutoBrightness`): they are stored on the Pi and applied to its backlight. |
 | `gxtouch-config` | Applies `gxtouch.txt` at boot: hostname, Wi-Fi (`wpa_supplicant`, WPA2-PSK), static address, bridge settings, renderer, SSH keys. |
 | `gxtouch-bootlog` | Saves the logs to the data partition for offline diagnosis. |
-| System | Buildroot 2025.02 LTS, Linux 6.6 (Raspberry Pi), Qt 6.8, systemd, read-only root file system, state on a small data partition (`/data`), hardware watchdog. Boots straight into the GUI; no console on the screen. The build fails if the kernel modules cannot be indexed or a program needs a library missing from the image. |
+| System | Buildroot 2025.02 LTS, Linux 6.12 (Raspberry Pi, trimmed), boot firmware 1.20250915, Qt 6.8, systemd, read-only root file system, state on a small data partition (`/data`), hardware watchdog. Boots straight into the GUI; no console on the screen. The build fails if the kernel modules cannot be indexed, modules of an old kernel are left over, or a program needs a library missing from the image. |
 
 The SD card has three partitions: `boot` (firmware, kernel, `gxtouch.txt`),
 `rootfs` (read-only system) and `data` (`/data`: display settings, the Cerbo's
@@ -288,9 +334,9 @@ TLS pin, SSH host keys, logs).
 
 | Path | |
 |---|---|
-| `br2-external/` | Buildroot external tree: defconfig, board files, packages, Qt patch |
+| `br2-external/` | Buildroot external tree: defconfig, board files (kernel configuration, image layout), packages (system services, firewall), Qt patch, `buildroot-patches/` for Buildroot itself |
 | `src/gxtouch-bridge/` | The MQTT bridge (C++/Qt), with unit tests (`make test`) |
-| `scripts/` | Build, flash, gui-v2 version sync, bridge tests |
+| `scripts/` | Build, flash, gui-v2 version sync, kernel configuration, bridge tests |
 | `docker/` | Build container (Debian 12) |
 
 ## Licences
