@@ -5,7 +5,8 @@
 #   scripts/auto-update.sh --install    run it every hour (systemd user timer)
 #   scripts/auto-update.sh --uninstall  stop running it
 #
-# Each run:
+# Each run, only when the checkout is on main with nothing uncommitted (so
+# work in progress never reaches the display):
 #   1. points the build at the newest Venus OS release's gui-v2
 #      (venus-gui-version.sh) and commits that change;
 #   2. builds when the sources differ from the last build (about 15 minutes
@@ -80,6 +81,14 @@ esac
 
 mkdir -p "$STATE"
 cd "$ROOT"
+
+# Only what is on main and committed goes to the display: work in progress
+# on this computer, or another branch checked out, must not be installed.
+branch=$(git branch --show-current)
+if [ "$branch" != main ] || [ -n "$(git status --porcelain)" ]; then
+	log "skipped: the checkout is on '${branch:-a detached HEAD}'$([ -z "$(git status --porcelain)" ] || echo ' with uncommitted changes'); the display only gets a clean main"
+	exit 0
+fi
 
 # 1. Follow the newest Venus OS release.
 GUI_MK=br2-external/package/venus-gui-v2/venus-gui-v2.mk

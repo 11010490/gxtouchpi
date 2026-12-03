@@ -223,7 +223,9 @@ scripts/auto-update.sh --install
 ```
 
 This runs `scripts/auto-update.sh` every hour while you are logged in, on
-mains power only. Each run:
+mains power only. It does nothing unless the checkout is on `main` with no
+uncommitted changes, so work in progress on the computer never reaches the
+display. Each run:
 
 1. looks up the newest Venus OS release and its gui-v2
    (`scripts/venus-gui-version.sh`), and commits the new version to git;
