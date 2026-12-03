@@ -52,9 +52,12 @@ BR2_TARGET_UBOOT_LATEST_VERSION=y
 BR2_TARGET_UBOOT_USE_DEFCONFIG=y
 BR2_TARGET_UBOOT_BOARD_DEFCONFIG="rpi_3_32b"
 BR2_TARGET_UBOOT_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_GXTOUCHPI_PATH)/board/gxtouchpi/uboot.fragment"
+# U-Boot stamps its build time into the binary, so every rebuild changed the
+# boot partition and network updates refused it. A fixed time (that of the
+# first A/B image's U-Boot) makes rebuilds identical.
+BR2_TARGET_UBOOT_CUSTOM_MAKEOPTS="SOURCE_DATE_EPOCH=1796286434"
+# mkimage for boot.scr (post-image.sh).
 BR2_PACKAGE_HOST_UBOOT_TOOLS=y
-BR2_PACKAGE_HOST_UBOOT_TOOLS_BOOT_SCRIPT=y
-BR2_PACKAGE_HOST_UBOOT_TOOLS_BOOT_SCRIPT_SOURCE="$(BR2_EXTERNAL_GXTOUCHPI_PATH)/board/gxtouchpi/boot.cmd"
 
 # Boot firmware (release 1.20250915, see buildroot-patches/) and Wi-Fi firmware
 BR2_PACKAGE_RPI_FIRMWARE=y

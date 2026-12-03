@@ -16,6 +16,12 @@ for o in vc4-kms-v3d disable-bt; do
 	install -m 0644 "$BINARIES_DIR/$o.dtbo" "$OVERLAYS/$o.dtbo"
 done
 
+# U-Boot script. mkimage records a time in the header; a fixed one (that of
+# the first A/B image's boot.scr) keeps the file, and the boot partition, the
+# same for the same boot.cmd.
+SOURCE_DATE_EPOCH=1796284204 "$HOST_DIR/bin/mkimage" -A arm -T script -C none \
+	-d "$BOARD_DIR/boot.cmd" "$BINARIES_DIR/boot.scr" > /dev/null
+
 # Hash of the boot partition's files, shared by both system slots. Updates over
 # the network (scripts/update-pi.sh) replace a slot only; when these differ
 # from the Pi's, the update needs a cable flash. gxtouch-update --boot-hash
