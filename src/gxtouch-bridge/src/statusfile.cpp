@@ -9,6 +9,21 @@
 #include <QJsonDocument>
 #include <QSaveFile>
 
+#include <ctime>
+
+namespace {
+
+const QString guiActivityKey = QStringLiteral("guiLastActivityUptime");
+
+qint64 bootTimeSeconds()
+{
+	timespec now {};
+	clock_gettime(CLOCK_BOOTTIME, &now);
+	return now.tv_sec;
+}
+
+} // namespace
+
 StatusFile::StatusFile(const QString &path, const QString &expectedVenus, QObject *parent)
 	: QObject(parent)
 	, m_path(path)
@@ -48,6 +63,13 @@ void StatusFile::setVenusVersion(const QString &version)
 	}
 }
 
+void StatusFile::guiActive()
+{
+	m_guiActivity = bootTimeSeconds();
+	if (m_guiActivity - m_status.value(guiActivityKey).toInteger() >= m_guiActivityInterval)
+		set(guiActivityKey, m_guiActivity);
+}
+
 void StatusFile::set(const QString &key, const QJsonValue &value)
 {
 	if (m_status.value(key) == value)
@@ -61,6 +83,8 @@ void StatusFile::write()
 {
 	if (m_path.isEmpty())
 		return;
+	if (m_guiActivity)
+		m_status.insert(guiActivityKey, m_guiActivity);
 	QDir().mkpath(QFileInfo(m_path).absolutePath());
 	QSaveFile file(m_path);
 	if (!file.open(QIODevice::WriteOnly) || file.write(QJsonDocument(m_status).toJson()) < 0 || !file.commit())

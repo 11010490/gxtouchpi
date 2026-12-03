@@ -1,10 +1,13 @@
 #include "session.h"
 
+#include <QDateTime>
 #include <QDebug>
 #include <QJsonDocument>
 #include <QJsonObject>
 
 #include <algorithm>
+#include <cerrno>
+#include <ctime>
 #include <utility>
 
 using mqtt::Type;
@@ -49,14 +52,55 @@ QString connAckReason(quint8 code)
 
 } // namespace
 
+CerboClock::CerboClock(Setter setter)
+	: m_setter(std::move(setter))
+{
+}
+
+bool CerboClock::setRealtime(qint64 secs)
+{
+	const timespec time { time_t(secs), 0 };
+	return clock_settime(CLOCK_REALTIME, &time) == 0;
+}
+
+void CerboClock::heartbeat(const QByteArray &payload)
+{
+	// 2024-01-01 to 2100-01-01: anything else is not the time.
+	constexpr qint64 earliest = 1704067200;
+	constexpr qint64 latest = 4102444800;
+	const QJsonValue value = QJsonDocument::fromJson(payload).object().value(QStringLiteral("value"));
+	if (!value.isDouble())
+		return;
+	const double secs = value.toDouble();
+	if (!(secs >= earliest && secs < latest))
+		return;
+	const qint64 cerbo = qint64(secs);
+	const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+	if (qAbs(cerbo * 1000 - nowMs) <= 2000)
+		return;
+	if (!m_setter(cerbo)) {
+		const int error = errno;
+		if (!m_warned) {
+			m_warned = true;
+			qWarning().noquote() << "cannot set the clock from the Cerbo GX:" << qt_error_string(error)
+				<< "(needs CAP_SYS_TIME)";
+		}
+		return;
+	}
+	qInfo().noquote() << "set the clock from the Cerbo GX:"
+		<< QDateTime::fromMSecsSinceEpoch(nowMs).toUTC().toString(Qt::ISODate) << "->"
+		<< QDateTime::fromSecsSinceEpoch(cerbo).toUTC().toString(Qt::ISODate);
+}
+
 ProxySession::ProxySession(QTcpSocket *client, const Config &config, CerboLocator *locator, PinStore *pins,
-	DisplaySettings *display, StatusFile *status, QObject *parent)
+	DisplaySettings *display, StatusFile *status, CerboClock *clock, QObject *parent)
 	: QObject(parent)
 	, m_config(config)
 	, m_locator(locator)
 	, m_pins(pins)
 	, m_display(display)
 	, m_status(status)
+	, m_clock(clock)
 	, m_id(nextSessionId++)
 	, m_client(client)
 {
@@ -89,6 +133,7 @@ ProxySession::ProxySession(QTcpSocket *client, const Config &config, CerboLocato
 void ProxySession::onClientData()
 {
 	m_clientReader.append(m_client->readAll());
+	m_status->guiActive();
 	while (const auto packet = m_clientReader.next()) {
 		if (m_state == State::Finished)
 			return;
@@ -309,8 +354,10 @@ void ProxySession::handleBrokerPacket(const mqtt::Packet &packet)
 		const auto topic = publish ? splitVenusTopic(publish->topic) : std::nullopt;
 		if (topic && topic->action == u'N') {
 			learnPortalId(topic->portalId);
-			if (topic->path == u"heartbeat" && topic->portalId.compare(m_portalId, Qt::CaseInsensitive) == 0)
+			if (topic->path == u"heartbeat" && topic->portalId.compare(m_portalId, Qt::CaseInsensitive) == 0) {
 				m_heartbeatTimer.start();
+				m_clock->heartbeat(publish->payload);
+			}
 			if (topic->path == u"full_publish_completed") {
 				publishDisplaySettings();
 			} else if (topic->path == u"platform/0/Firmware/Installed/Version") {

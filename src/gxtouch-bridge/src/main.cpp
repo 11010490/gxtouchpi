@@ -65,6 +65,7 @@ int main(int argc, char *argv[])
 	DisplaySettings display(config.backlightClassDir, config.stateDir + QStringLiteral("/display.json"));
 	PinStore pins(config.stateDir + QStringLiteral("/cerbo-tls.json"));
 	StatusFile status(config.statusFile, config.expectedVenus);
+	CerboClock clock;
 	CerboLocator locator(config, &pins);
 	if (const auto cerbo = locator.current())
 		status.setCerbo(*cerbo);
@@ -81,7 +82,7 @@ int main(int argc, char *argv[])
 	}
 	QObject::connect(&server, &QTcpServer::newConnection, &app, [&] {
 		while (QTcpSocket *client = server.nextPendingConnection()) {
-			auto *session = new ProxySession(client, config, &locator, &pins, &display, &status, &app);
+			auto *session = new ProxySession(client, config, &locator, &pins, &display, &status, &clock, &app);
 			QObject::connect(session, &ProxySession::finished, session, &QObject::deleteLater);
 		}
 	});

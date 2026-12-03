@@ -11,7 +11,8 @@
 // CONNACK, so gui-v2 continues as soon as the Cerbo answers.
 // Once the Cerbo has sent N/<portal id>/heartbeat (Venus OS: every 3 s), a
 // missing heartbeat closes the session as if the Cerbo had closed it: a
-// Cerbo without power leaves the connection silent, not closed.
+// Cerbo without power leaves the connection silent, not closed. The
+// heartbeat's value (the Cerbo's Unix time) also sets the display's clock.
 #pragma once
 
 #include "config.h"
@@ -27,11 +28,32 @@
 #include <QTcpSocket>
 #include <QTimer>
 
+#include <functional>
+
+// Sets the system clock from the Cerbo's heartbeat: the display has no RTC
+// and no NTP, the Cerbo is its only time source.
+class CerboClock {
+public:
+	// Sets CLOCK_REALTIME to these Unix seconds; false (with errno) on failure.
+	using Setter = std::function<bool(qint64 secs)>;
+
+	explicit CerboClock(Setter setter = setRealtime);
+	// N/<portal id>/heartbeat payload, {"value":<Unix time>}: steps the clock
+	// when it is more than 2 s off.
+	void heartbeat(const QByteArray &payload);
+
+	static bool setRealtime(qint64 secs);
+
+private:
+	Setter m_setter;
+	bool m_warned = false;
+};
+
 class ProxySession : public QObject {
 	Q_OBJECT
 public:
 	ProxySession(QTcpSocket *client, const Config &config, CerboLocator *locator, PinStore *pins,
-		DisplaySettings *display, StatusFile *status, QObject *parent = nullptr);
+		DisplaySettings *display, StatusFile *status, CerboClock *clock, QObject *parent = nullptr);
 
 	static constexpr int heartbeatTimeoutMs = 15000;
 	void setHeartbeatTimeout(int ms) { m_heartbeatTimer.setInterval(ms); }
@@ -68,6 +90,7 @@ private:
 	PinStore *const m_pins;
 	DisplaySettings *const m_display;
 	StatusFile *const m_status;
+	CerboClock *const m_clock;
 	const quint64 m_id;
 
 	QPointer<QTcpSocket> m_client;

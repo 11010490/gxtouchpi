@@ -3,6 +3,7 @@
 
 #include "session.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -14,6 +15,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <cerrno>
 #include <memory>
 
 using namespace mqtt;
@@ -150,18 +152,25 @@ private:
 	PacketReader m_reader;
 };
 
-// The bridge as main() wires it up, with a short heartbeat timeout.
+// The bridge as main() wires it up, with a short heartbeat timeout and a
+// clock setter that records instead of setting the host's clock.
 struct Bridge {
 	explicit Bridge(const Config &config)
 		: display(config.backlightClassDir, config.stateDir + QStringLiteral("/display.json"))
 		, pins(config.stateDir + QStringLiteral("/cerbo-tls.json"))
 		, status(config.statusFile, config.expectedVenus)
+		, clock([this](qint64 secs) {
+			clockSets << secs;
+			if (clockFails)
+				errno = EPERM;
+			return !clockFails;
+		})
 		, locator(config, &pins)
 	{
 		server.listen(QHostAddress::LocalHost, 0);
 		QObject::connect(&server, &QTcpServer::newConnection, &server, [this, config] {
 			while (QTcpSocket *socket = server.nextPendingConnection()) {
-				auto *session = new ProxySession(socket, config, &locator, &pins, &display, &status, &server);
+				auto *session = new ProxySession(socket, config, &locator, &pins, &display, &status, &clock, &server);
 				session->setHeartbeatTimeout(heartbeatTimeoutMs);
 			}
 		});
@@ -172,6 +181,9 @@ struct Bridge {
 	DisplaySettings display;
 	PinStore pins;
 	StatusFile status;
+	QList<qint64> clockSets;
+	bool clockFails = false;
+	CerboClock clock;
 	CerboLocator locator;
 	QTcpServer server;
 };
@@ -202,6 +214,19 @@ QJsonObject readStatus(const Config &config)
 	return QJsonDocument::fromJson(file.readAll()).object();
 }
 
+QByteArray heartbeatPayload(qint64 secs)
+{
+	return "{\"value\":" + QByteArray::number(secs) + '}';
+}
+
+qint64 uptimeSeconds()
+{
+	QFile file(QStringLiteral("/proc/uptime"));
+	if (!file.open(QIODevice::ReadOnly))
+		return -1;
+	return qint64(file.readAll().split(' ').value(0).toDouble());
+}
+
 } // namespace
 
 class TestSession : public QObject {
@@ -218,6 +243,9 @@ private Q_SLOTS:
 	void heartbeatsKeepSessionAlive();
 	void missingHeartbeatClosesSession();
 	void noWatchdogWithoutHeartbeat();
+	void heartbeatSetsClock();
+	void clockSetFailureWarnedOnce();
+	void guiActivityReported();
 	void pairedCerboNeverGetsPlainMqtt();
 	void plainFallbackBeforePairing();
 	void locatorAcceptsAnyCerboBeforePairing();
@@ -464,6 +492,92 @@ void TestSession::noWatchdogWithoutHeartbeat()
 	QTest::qWait(3 * heartbeatTimeoutMs);
 	QVERIFY(!client.closed);
 	QVERIFY(!cerbo.closedByBridge);
+}
+
+void TestSession::heartbeatSetsClock()
+{
+	FakeCerbo cerbo;
+	QVERIFY(cerbo.listen());
+	Bridge bridge(config(cerbo.port(), false));
+	Client client(bridge.port());
+	connectClient(client, cerbo);
+
+	const QString heartbeat = QStringLiteral("N/%1/heartbeat").arg(portal);
+	const auto send = [&](const QByteArray &payload) { cerbo.send(publishPacket(heartbeat, payload)); };
+	const qint64 now = QDateTime::currentSecsSinceEpoch();
+
+	// Close enough, or not a time: the clock is left alone.
+	send(heartbeatPayload(now + 1));
+	send(heartbeatPayload(now - 1));
+	send("{\"value\":\"" + QByteArray::number(now + 100) + "\"}");
+	send("{\"value\":null}");
+	send("{}");
+	send("not json");
+	send(heartbeatPayload(1000000));
+	// More than 2 s off, either way: stepped.
+	QTest::ignoreMessage(QtInfoMsg,
+		QRegularExpression(QStringLiteral("^set the clock from the Cerbo GX: \\S+Z -> %1$")
+				.arg(QRegularExpression::escape(QDateTime::fromSecsSinceEpoch(now + 100).toUTC().toString(Qt::ISODate)))));
+	send(heartbeatPayload(now + 100));
+	QTest::ignoreMessage(QtInfoMsg, QRegularExpression(QStringLiteral("^set the clock from the Cerbo GX: ")));
+	send(heartbeatPayload(now - 100));
+
+	QTRY_COMPARE(bridge.clockSets, (QList<qint64> { now + 100, now - 100 }));
+	// All relayed unchanged.
+	QTRY_COMPARE(topicsIn(client.received).count(heartbeat), 9);
+}
+
+void TestSession::clockSetFailureWarnedOnce()
+{
+	FakeCerbo cerbo;
+	QVERIFY(cerbo.listen());
+	Bridge bridge(config(cerbo.port(), false));
+	bridge.clockFails = true;
+	Client client(bridge.port());
+	connectClient(client, cerbo);
+
+	const QString heartbeat = QStringLiteral("N/%1/heartbeat").arg(portal);
+	const qint64 now = QDateTime::currentSecsSinceEpoch();
+	QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("^cannot set the clock from the Cerbo GX: ")));
+	cerbo.send(publishPacket(heartbeat, heartbeatPayload(now + 100)));
+	QTRY_COMPARE(bridge.clockSets.size(), 1);
+
+	QTest::failOnWarning(QRegularExpression(QStringLiteral("cannot set the clock")));
+	cerbo.send(publishPacket(heartbeat, heartbeatPayload(now + 200)));
+	QTRY_COMPARE(bridge.clockSets.size(), 2);
+	// Still relaying.
+	QTRY_COMPARE(topicsIn(client.received).count(heartbeat), 2);
+	QVERIFY(!client.closed);
+}
+
+void TestSession::guiActivityReported()
+{
+	const QString key = QStringLiteral("guiLastActivityUptime");
+	FakeCerbo cerbo;
+	QVERIFY(cerbo.listen());
+	const Config cfg = config(cerbo.port(), false);
+	Bridge bridge(cfg);
+	QTRY_VERIFY(!readStatus(cfg).isEmpty());
+	QVERIFY(!readStatus(cfg).contains(key));
+
+	Client client(bridge.port());
+	connectClient(client, cerbo);
+	QTRY_VERIFY(readStatus(cfg).value(key).toInteger() > 0);
+	const qint64 first = readStatus(cfg).value(key).toInteger();
+	QVERIFY2(qAbs(first - uptimeSeconds()) <= 2, qPrintable(QString::number(first)));
+
+	// Traffic within the interval does not rewrite the file.
+	const QString keepalive = QStringLiteral("R/%1/keepalive").arg(portal);
+	QTest::qWait(1100);
+	client.send(publishPacket(keepalive, QByteArray()));
+	QTRY_VERIFY(topicsIn(cerbo.received).contains(keepalive));
+	QTest::qWait(400);
+	QCOMPARE(readStatus(cfg).value(key).toInteger(), first);
+
+	// Once the value in the file is as old as the interval, it is updated.
+	bridge.status.setGuiActivityInterval(1);
+	client.send(publishPacket(keepalive, QByteArray()));
+	QTRY_VERIFY(readStatus(cfg).value(key).toInteger() > first);
 }
 
 void TestSession::refusedLoginReachesClient()
