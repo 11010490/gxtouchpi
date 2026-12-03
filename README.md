@@ -256,8 +256,10 @@ unpacks Buildroot again when they change.
 - For the first seconds after power-on the screen shows a striped, garbled
   picture. The Pi's boot firmware does not accept the GX Touch 70's 1024×600
   resolution and falls back to 640×480 until Linux takes over the display.
-- If the network to the Cerbo drops, gui-v2 shows that it is disconnected and
-  reconnects by itself.
+- The Cerbo is reached over the network. If it loses power or the network
+  drops, the bridge notices within 15 seconds (the Cerbo's heartbeat stops),
+  the screen shows that it is disconnected, and it reconnects by itself when
+  the Cerbo is back.
 - Brightness and adaptive brightness belong to the display: changing them from
   VRM's remote console does not change this screen.
 - The classic UI is not available; this screen always runs gui-v2.
