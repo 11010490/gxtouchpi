@@ -195,8 +195,9 @@ gaps before the first pairing (see [Security](#security)).
 
 | Area | What the image does |
 |---|---|
-| Network | An inbound firewall (nftables) drops everything except replies to the Pi's own connections, DHCP, mDNS, SSDP replies and SSH from private and link-local addresses. Only SSH and mDNS listen at all. The Pi needs no internet access. |
+| Network | An inbound firewall (nftables) drops everything except replies to the Pi's own connections, DHCP, mDNS, SSDP replies and SSH from private and link-local addresses. Only SSH and mDNS listen at all. The Pi uses the internet only to fetch updates (HTTPS to GitHub). |
 | SSH | Only when keys were given when flashing; key login only, no passwords. Network updates also go over SSH, so only those keys can install a new system. |
+| Updates | Two ways in: over SSH from the build computer (`update-pi.sh`), or fetched by the Pi itself from the public [gxtouchpi-updates](https://github.com/11010490/gxtouchpi-updates) project. A fetched update is installed only if your YubiKey signed it (with your fingerprint) and it is of a later commit than the running system, so neither GitHub nor someone with your GitHub login can give the Pi other or older software. |
 | Cerbo connection | TLS, with the Cerbo's certificate pinned on the first connection. Once paired, the bridge talks only to that Cerbo and only over TLS, also with `CERBO_MQTT_TLS=auto`: it never sends the password unencrypted, and another device posing as a Cerbo is ignored. |
 | Services | The bridge (`gxbridge`) and gui-v2 (`gxgui`) run as their own unprivileged users with systemd sandboxing: read-only system, a seccomp system-call filter, and no privileges except one for the bridge: setting the clock. Only the display setup before gui-v2 starts runs as root. |
 | System | Read-only root file system. The kernel is trimmed to the drivers this board uses: no USB storage, NFS or USB gadget support, 62 modules instead of about 1800. |
@@ -232,10 +233,14 @@ display. Each run:
 2. builds the image if the sources changed (about 15 minutes for a new
    gui-v2);
 3. updates the Pi over the network if the Pi is reachable and runs an older
-   build.
+   build;
+4. publishes the build for the Pi to fetch by itself
+   ([below](#updates-the-pi-fetches-by-itself)): you get a notification to
+   touch your YubiKey, or to plug it in.
 
 So the display catches up with the Cerbo the next time the computer is on
-with the Pi in reach. Until then it keeps working: `gxtouch-bridge` logs a
+with the Pi in reach, or by itself within an hour of publishing. Until then
+it keeps working: `gxtouch-bridge` logs a
 warning and `gxtouch-status` shows both versions. You get a desktop
 notification when the display was updated or something failed; the log is in
 `journalctl --user -u gxtouch-auto-update`. `scripts/auto-update.sh
@@ -291,6 +296,48 @@ prove itself. It refuses, and you flash by cable instead, when:
 The display's settings, the Cerbo pairing and the SSH host keys are on the
 data partition, which both slots use. `ssh root@gxtouch.local gxtouch-update
 --status` shows the running slot, its build and the slot counters.
+
+### Updates the Pi fetches by itself
+
+The computer does not need to be on, or near the Pi, for the Pi to update.
+Every hour the Pi checks the newest release of
+[gxtouchpi-updates](https://github.com/11010490/gxtouchpi-updates), a public
+GitHub project, and installs it as above, with the same trial and rollback,
+when:
+
+- its description (`update.txt`) is signed with a YubiKey key built into the
+  running system;
+- it is of a later commit than the running system, so an old update cannot
+  be sent to it again, and did not fail on this Pi before;
+- it keeps the boot partition, and gui-v2 runs connected to the Cerbo.
+
+The computer builds the update and your YubiKey signs it:
+
+```sh
+scripts/publish-update.sh     # touch the YubiKey's sensor when it blinks
+```
+
+`auto-update.sh` does this after each new build. The published files hold
+no passwords or keys; those are only on the Pi's SD card.
+
+**Setting up the YubiKey, once.** It needs a PIN and your fingerprint
+(Yubico Authenticator → Passkeys). Plug it in, then:
+
+```sh
+scripts/publish-update.sh --new-key   # PIN, then the sensor
+git commit -m "Update signing key" br2-external/package/gxtouch-system/files/update-signers
+make && make update
+```
+
+From that build on, the Pi accepts updates signed with that YubiKey. The
+key file on the computer (`~/.ssh/id_ed25519_sk_rk_gxtouch-update`) is
+useless without the YubiKey; if it is lost, `cd ~/.ssh && ssh-keygen -K` gets
+it back from the YubiKey. If the YubiKey is lost, remove its line from
+`update-signers`, create a key on another one and install that build with
+`make update`, which goes over SSH and needs no YubiKey.
+
+`ssh root@gxtouch.local journalctl -u gxtouch-fetch-update` shows what the
+Pi found on each check.
 
 ## Keeping the system up to date
 
@@ -403,7 +450,7 @@ messages; no login).
 | `gxtouch-config` | Applies `gxtouch.txt` at boot: hostname, Wi-Fi (`wpa_supplicant`, WPA2-PSK), static address, bridge settings, renderer, SSH keys. |
 | `gxtouch-gui-watchdog` | Restarts gui-v2 when it stops talking to the bridge for three minutes (frozen), but not while it waits for an unreachable Cerbo. systemd restarts it when it exits; the hardware watchdog restarts the Pi when the whole system hangs. |
 | `gxtouch-bootlog` | Saves the logs, supply voltage and temperature to the data partition for offline diagnosis. |
-| U-Boot, `gxtouch-update`, `gxtouch-slot-check` | A/B system slots. U-Boot (`board/gxtouchpi/boot.cmd`) boots slot A or B and counts each boot; `gxtouch-slot-check` confirms a slot once the system is up, so a slot that fails three boots in a row is skipped. The counters are in U-Boot's environment (two copies at 1 MiB on the card) and follow [RAUC](https://rauc.io)'s convention. `gxtouch-update` writes a new system to the other slot for `update-pi.sh`. |
+| U-Boot, `gxtouch-update`, `gxtouch-slot-check` | A/B system slots. U-Boot (`board/gxtouchpi/boot.cmd`) boots slot A or B and counts each boot; `gxtouch-slot-check` confirms a slot once the system is up, so a slot that fails three boots in a row is skipped. The counters are in U-Boot's environment (two copies at 1 MiB on the card) and follow [RAUC](https://rauc.io)'s convention. `gxtouch-update` writes a new system to the other slot for `update-pi.sh`, or fetches one `publish-update.sh` published (`gxtouch-fetch-update.timer`, hourly), checking its signature with `ssh-keygen -Y verify` against `update-signers`. |
 | System | Buildroot 2025.02 LTS, Linux 6.12 (Raspberry Pi, trimmed), boot firmware 1.20250915, U-Boot 2025.01, Qt 6.8, systemd, read-only root file system, state on a small data partition (`/data`), hardware watchdog. Boots straight into the GUI; no console on the screen. The build fails if the kernel modules cannot be indexed, modules of an old kernel are left over, or a program needs a library missing from the image. |
 
 The SD card has four partitions: `boot` (firmware, device tree, U-Boot,
@@ -417,7 +464,7 @@ logs).
 |---|---|
 | `br2-external/` | Buildroot external tree: defconfig, board files (kernel configuration, image layout), packages (system services, firewall), Qt patch, `buildroot-patches/` for Buildroot itself |
 | `src/gxtouch-bridge/` | The MQTT bridge (C++/Qt), with unit tests (`make test`) |
-| `scripts/` | Build, flash, network updates (`update-pi.sh`, `auto-update.sh`), gui-v2 version sync, kernel configuration, bridge tests, vulnerability report |
+| `scripts/` | Build, flash, network updates (`update-pi.sh`, `publish-update.sh`, `auto-update.sh`), gui-v2 version sync, kernel configuration, bridge tests, vulnerability report |
 | `.github/workflows/` | Monthly vulnerability report |
 | `docker/` | Build container (Debian 12) |
 
@@ -425,5 +472,12 @@ logs).
 
 gui-v2 is licensed under the Victron Energy OS license v1, which only permits
 use in systems built around Victron Energy products. It is downloaded during
-the build, not stored here. The backlight driver
+the build, not stored here; the image carries its licence
+(`/opt/victronenergy/gui-v2/LICENSE.txt`). The backlight driver
 (`br2-external/package/gxdisp-backlight`) is GPL-2.0-or-later, from Venus OS.
+
+The updates published in gxtouchpi-updates are copies of the system: gui-v2
+(this code is based on Victron Energy code) and open-source components under
+their own licences, among them the GPL, whose source code must be available
+to whoever gets them. That project's README offers it on request;
+`make br-legal-info` collects it.

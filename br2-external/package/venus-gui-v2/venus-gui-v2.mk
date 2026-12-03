@@ -64,4 +64,11 @@ define VENUS_GUI_V2_INSTALL_VERSION_FILE
 endef
 VENUS_GUI_V2_POST_INSTALL_TARGET_HOOKS += VENUS_GUI_V2_INSTALL_VERSION_FILE
 
+# The licence goes with every copy of gui-v2, as it requires: the published
+# updates are copies (scripts/publish-update.sh).
+define VENUS_GUI_V2_INSTALL_LICENSE
+	$(INSTALL) -D -m 0644 $(@D)/LICENSE.txt $(TARGET_DIR)$(VENUS_GUI_V2_INSTALL_DIR)/LICENSE.txt
+endef
+VENUS_GUI_V2_POST_INSTALL_TARGET_HOOKS += VENUS_GUI_V2_INSTALL_LICENSE
+
 $(eval $(cmake-package))
