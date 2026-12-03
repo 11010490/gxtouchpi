@@ -4,6 +4,9 @@
 // description that includes the VRM portal ID, the Venus OS version and
 // whether MQTT on LAN is enabled. When no host is configured the bridge uses
 // that; if nothing answers it tries venus.local (mDNS, avahi on Venus OS).
+// Without CERBO_PORTAL_ID, once a Cerbo is paired (its TLS certificate is
+// pinned) only paired Cerbos are used, so another device claiming to be a GX
+// device does not get the password.
 #pragma once
 
 #include "config.h"
@@ -16,6 +19,8 @@
 #include <QUrl>
 
 #include <optional>
+
+class PinStore;
 
 struct CerboInfo {
 	QString host;
@@ -53,7 +58,7 @@ private:
 class CerboLocator : public QObject {
 	Q_OBJECT
 public:
-	explicit CerboLocator(const Config &config, QObject *parent = nullptr);
+	CerboLocator(const Config &config, PinStore *pins, QObject *parent = nullptr);
 
 	std::optional<CerboInfo> current() const { return m_current; }
 	// The current Cerbo stopped answering; look again (no-op for a configured host).
@@ -68,7 +73,9 @@ private:
 	void setCurrent(const CerboInfo &cerbo);
 
 	Config m_config;
+	PinStore *const m_pins;
 	SsdpDiscovery *m_ssdp = nullptr;
+	QSet<QString> m_ignored;	// devices warned about as not paired
 	std::optional<CerboInfo> m_current;
 	bool m_foundBySsdp = false;
 	int m_emptyRounds = 0;

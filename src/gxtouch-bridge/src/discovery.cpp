@@ -1,5 +1,7 @@
 #include "discovery.h"
 
+#include "upstream.h"
+
 #include <QDebug>
 #include <QNetworkDatagram>
 #include <QNetworkInterface>
@@ -122,9 +124,10 @@ void SsdpDiscovery::fetchDescription(const QUrl &location)
 	});
 }
 
-CerboLocator::CerboLocator(const Config &config, QObject *parent)
+CerboLocator::CerboLocator(const Config &config, PinStore *pins, QObject *parent)
 	: QObject(parent)
 	, m_config(config)
+	, m_pins(pins)
 {
 	if (!m_config.cerboHost.isEmpty()) {
 		CerboInfo cerbo;
@@ -161,6 +164,17 @@ void CerboLocator::onDeviceFound(const CerboInfo &cerbo)
 		qInfo().noquote() << "ignoring GX device" << cerbo.portalId << "at" << cerbo.host
 			<< "(CERBO_PORTAL_ID is" << m_config.portalId << ")";
 		return;
+	}
+	if (m_config.portalId.isEmpty()) {
+		const QStringList paired = m_pins->keys();
+		if (!paired.isEmpty() && !paired.contains(cerbo.portalId, Qt::CaseInsensitive)) {
+			if (!m_ignored.contains(cerbo.portalId)) {
+				m_ignored.insert(cerbo.portalId);
+				qWarning().noquote() << QStringLiteral("ignoring GX device %1 at %2: not the paired Cerbo (%3) - delete %4 "
+					"to pair with another").arg(cerbo.portalId, cerbo.host, paired.join(QStringLiteral(", ")), m_pins->file());
+			}
+			return;
+		}
 	}
 	if (m_foundBySsdp && m_current) {
 		if (m_current->portalId != cerbo.portalId) {

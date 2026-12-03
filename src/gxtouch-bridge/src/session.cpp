@@ -123,8 +123,8 @@ void ProxySession::connectUpstream()
 		// Still discovering; currentChanged() brings us back here.
 		return;
 	}
-	const QString pinKey = cerbo->portalId.isEmpty() ? cerbo->host : cerbo->portalId;
-	m_connector = new UpstreamConnector(endpointsFor(*cerbo, m_config), pinKey, m_pins, this);
+	const bool pinned = m_pins->hasPin(cerbo->portalId);
+	m_connector = new UpstreamConnector(endpointsFor(*cerbo, m_config, pinned), cerbo->portalId, m_pins, this);
 	connect(m_connector, &UpstreamConnector::connected, this, &ProxySession::onUpstreamConnected);
 	connect(m_connector, &UpstreamConnector::failed, this, &ProxySession::onUpstreamFailed);
 	m_connector->start();

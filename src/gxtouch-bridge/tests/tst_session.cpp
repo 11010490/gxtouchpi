@@ -8,6 +8,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPointer>
+#include <QRegularExpression>
 #include <QTcpServer>
 #include <QTemporaryDir>
 #include <QTest>
@@ -71,6 +72,7 @@ public:
 	FakeCerbo()
 	{
 		QObject::connect(&m_server, &QTcpServer::newConnection, this, [this] {
+			++connections;
 			m_socket = m_server.nextPendingConnection();
 			m_reader = PacketReader();
 			QObject::connect(m_socket, &QTcpSocket::readyRead, this, [this] {
@@ -94,6 +96,7 @@ public:
 	void send(const Packet &packet) { m_socket->write(packet.serialize()); }
 
 	quint8 connAckCode = 0;
+	int connections = 0;
 	QList<Packet> received;
 	std::optional<Connect> lastConnect;
 
@@ -147,7 +150,7 @@ struct Bridge {
 		: display(config.backlightClassDir, config.stateDir + QStringLiteral("/display.json"))
 		, pins(config.stateDir + QStringLiteral("/cerbo-tls.json"))
 		, status(config.statusFile, config.expectedVenus)
-		, locator(config)
+		, locator(config, &pins)
 	{
 		server.listen(QHostAddress::LocalHost, 0);
 		QObject::connect(&server, &QTcpServer::newConnection, &server, [this, config] {
@@ -165,6 +168,32 @@ struct Bridge {
 	QTcpServer server;
 };
 
+// What SsdpDiscovery reports for a GX device that answered.
+void announce(CerboLocator &locator, const QString &portalId, const QString &host = QStringLiteral("127.0.0.1"))
+{
+	auto *ssdp = locator.findChild<SsdpDiscovery *>();
+	QVERIFY(ssdp);
+	CerboInfo cerbo;
+	cerbo.host = host;
+	cerbo.portalId = portalId;
+	cerbo.mqttOnLan = 1;
+	Q_EMIT ssdp->deviceFound(cerbo);
+}
+
+// Pairs with a Cerbo, as a first TLS connection to it does.
+void pair(PinStore &pins, const QString &portalId)
+{
+	pins.check(portalId, QString(), QByteArray(32, '\x01'));
+}
+
+QJsonObject readStatus(const Config &config)
+{
+	QFile file(config.statusFile);
+	if (!file.open(QIODevice::ReadOnly))
+		return {};
+	return QJsonDocument::fromJson(file.readAll()).object();
+}
+
 } // namespace
 
 class TestSession : public QObject {
@@ -178,9 +207,16 @@ private Q_SLOTS:
 	void withoutGxTouchSettingsGoToCerbo();
 	void clientWaitsUntilCerboAnswers();
 	void refusedLoginReachesClient();
+	void pairedCerboNeverGetsPlainMqtt();
+	void plainFallbackBeforePairing();
+	void locatorAcceptsAnyCerboBeforePairing();
+	void locatorUsesOnlyPairedCerbo();
+	void locatorWithPortalIdIgnoresPairing();
 
 private:
 	Config config(quint16 cerboPort, bool withBacklight);
+	// CERBO_MQTT_TLS=auto with the Cerbo found by SSDP.
+	Config discoveryConfig();
 	void connectClient(Client &client, FakeCerbo &cerbo);
 
 	std::unique_ptr<QTemporaryDir> m_dir;
@@ -370,6 +406,111 @@ void TestSession::refusedLoginReachesClient()
 	client.sendConnect();
 	QTRY_VERIFY(client.gotConnAck());
 	QCOMPARE(connAckReturnCode(client.received.first()).value_or(0), quint8(5));
+}
+
+Config TestSession::discoveryConfig()
+{
+	Config cfg = config(0, false);
+	cfg.cerboHost.clear();
+	cfg.tls = Config::Tls::Auto;
+	cfg.password = QStringLiteral("secret");
+	return cfg;
+}
+
+void TestSession::pairedCerboNeverGetsPlainMqtt()
+{
+	FakeCerbo plain;
+	if (!plain.listen(1883))
+		QSKIP("port 1883 is in use");
+	const Config cfg = discoveryConfig();
+	Bridge bridge(cfg);
+	pair(bridge.pins, portal);
+	announce(bridge.locator, portal);
+	QVERIFY(bridge.locator.current());
+
+	// Nothing listens on 8883 (or something that is not the paired Cerbo).
+	QTest::ignoreMessage(QtWarningMsg,
+		QRegularExpression(QStringLiteral("^cannot reach the Cerbo GX: mqtts://127\\.0\\.0\\.1:8883")));
+	Client client(bridge.port());
+	client.sendConnect();
+	QTRY_VERIFY(readStatus(cfg).value(QStringLiteral("error")).toString().startsWith(
+		QStringLiteral("mqtts://127.0.0.1:8883")));
+	QTest::qWait(300);
+	QCOMPARE(plain.connections, 0);
+	QVERIFY(!client.gotConnAck());
+}
+
+void TestSession::plainFallbackBeforePairing()
+{
+	FakeCerbo plain;
+	if (!plain.listen(1883))
+		QSKIP("port 1883 is in use");
+	{
+		QTcpServer probe;
+		if (!probe.listen(QHostAddress::LocalHost, 8883))
+			QSKIP("port 8883 is in use");
+	}
+	const Config cfg = discoveryConfig();
+	Bridge bridge(cfg);
+	announce(bridge.locator, portal);
+
+	Client client(bridge.port());
+	client.sendConnect();
+	QTRY_VERIFY(client.gotConnAck());
+	QVERIFY(plain.lastConnect);
+	QCOMPARE(plain.lastConnect->password.value_or(QByteArray()), cfg.password.toUtf8());
+	QVERIFY(bridge.pins.keys().isEmpty());
+}
+
+void TestSession::locatorAcceptsAnyCerboBeforePairing()
+{
+	const Config cfg = discoveryConfig();
+	PinStore pins(cfg.stateDir + QStringLiteral("/cerbo-tls.json"));
+	CerboLocator locator(cfg, &pins);
+	announce(locator, portal, QStringLiteral("192.0.2.8"));
+	QVERIFY(locator.current());
+	QCOMPARE(locator.current()->portalId, portal);
+}
+
+void TestSession::locatorUsesOnlyPairedCerbo()
+{
+	const Config cfg = discoveryConfig();
+	PinStore pins(cfg.stateDir + QStringLiteral("/cerbo-tls.json"));
+	pair(pins, portal);
+	CerboLocator locator(cfg, &pins);
+	const QString other = QStringLiteral("c0619abfffff");
+
+	QTest::ignoreMessage(QtWarningMsg,
+		qPrintable(QStringLiteral("ignoring GX device %1 at 192.0.2.7: not the paired Cerbo (%2) - delete %3 "
+			"to pair with another").arg(other, portal, pins.file())));
+	announce(locator, other, QStringLiteral("192.0.2.7"));
+	QVERIFY(!locator.current());
+	// Warned about once, not on every search round.
+	QTest::failOnWarning(QRegularExpression(QStringLiteral("ignoring GX device")));
+	announce(locator, other, QStringLiteral("192.0.2.7"));
+	QVERIFY(!locator.current());
+
+	announce(locator, portal.toUpper(), QStringLiteral("192.0.2.8"));
+	QVERIFY(locator.current());
+	QCOMPARE(locator.current()->host, QStringLiteral("192.0.2.8"));
+}
+
+void TestSession::locatorWithPortalIdIgnoresPairing()
+{
+	Config cfg = discoveryConfig();
+	const QString other = QStringLiteral("c0619abfffff");
+	cfg.portalId = other;
+	PinStore pins(cfg.stateDir + QStringLiteral("/cerbo-tls.json"));
+	pair(pins, portal);
+	CerboLocator locator(cfg, &pins);
+
+	announce(locator, portal, QStringLiteral("192.0.2.8"));
+	QVERIFY(!locator.current());
+	announce(locator, other, QStringLiteral("192.0.2.7"));
+	QVERIFY(locator.current());
+	QCOMPARE(locator.current()->portalId, other);
+	// Not paired yet: pinned on first use, plain MQTT if it has no TLS.
+	QVERIFY(!pins.hasPin(other));
 }
 
 QTEST_GUILESS_MAIN(TestSession)

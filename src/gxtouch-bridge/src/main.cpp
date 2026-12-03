@@ -65,7 +65,7 @@ int main(int argc, char *argv[])
 	DisplaySettings display(config.backlightClassDir, config.stateDir + QStringLiteral("/display.json"));
 	PinStore pins(config.stateDir + QStringLiteral("/cerbo-tls.json"));
 	StatusFile status(config.statusFile, config.expectedVenus);
-	CerboLocator locator(config);
+	CerboLocator locator(config, &pins);
 	if (const auto cerbo = locator.current())
 		status.setCerbo(*cerbo);
 	QObject::connect(&locator, &CerboLocator::currentChanged, &status, [&] {

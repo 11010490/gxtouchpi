@@ -11,14 +11,32 @@
 
 namespace {
 constexpr int connectTimeoutMs = 8000;
+
+QJsonObject loadPins(const QString &file)
+{
+	QFile in(file);
+	if (!in.open(QIODevice::ReadOnly))
+		return {};
+	return QJsonDocument::fromJson(in.readAll()).object();
 }
+
+// The stored digest for a portal ID or host name (both case-insensitive).
+QString storedPin(const QJsonObject &pins, const QString &key)
+{
+	for (auto it = pins.constBegin(); it != pins.constEnd(); ++it) {
+		if (it.key().compare(key, Qt::CaseInsensitive) == 0)
+			return it.value().toString();
+	}
+	return {};
+}
+} // namespace
 
 QString Endpoint::toString() const
 {
 	return QStringLiteral("%1://%2:%3").arg(tls ? QStringLiteral("mqtts") : QStringLiteral("mqtt"), host).arg(port);
 }
 
-QList<Endpoint> endpointsFor(const CerboInfo &cerbo, const Config &config)
+QList<Endpoint> endpointsFor(const CerboInfo &cerbo, const Config &config, bool pinned)
 {
 	switch (config.tls) {
 	case Config::Tls::On:
@@ -28,6 +46,8 @@ QList<Endpoint> endpointsFor(const CerboInfo &cerbo, const Config &config)
 	case Config::Tls::Auto:
 		break;
 	}
+	if (pinned)
+		return { { cerbo.host, quint16(config.port && config.port != 1883 ? config.port : 8883), true } };
 	if (config.port)
 		return { { cerbo.host, config.port, config.port != 1883 } };
 	return { { cerbo.host, 8883, true }, { cerbo.host, 1883, false } };
@@ -38,16 +58,32 @@ PinStore::PinStore(const QString &file)
 {
 }
 
-PinStore::Result PinStore::check(const QString &key, const QByteArray &sha256)
+QStringList PinStore::keys() const
 {
-	QJsonObject pins;
-	QFile in(m_file);
-	if (in.open(QIODevice::ReadOnly))
-		pins = QJsonDocument::fromJson(in.readAll()).object();
-	in.close();
+	return loadPins(m_file).keys();
+}
 
+bool PinStore::hasPin(const QString &portalId) const
+{
+	const QJsonObject pins = loadPins(m_file);
+	return portalId.isEmpty() ? !pins.isEmpty() : !storedPin(pins, portalId).isEmpty();
+}
+
+PinStore::Result PinStore::check(const QString &portalId, const QString &host, const QByteArray &sha256)
+{
+	QJsonObject pins = loadPins(m_file);
 	const QString hex = QString::fromLatin1(sha256.toHex());
-	const QString stored = pins.value(key).toString();
+	if (portalId.isEmpty() && !pins.isEmpty()) {
+		// Not identified yet: it has to be one of the paired Cerbos.
+		for (auto it = pins.constBegin(); it != pins.constEnd(); ++it) {
+			if (it.value().toString() == hex)
+				return Result::Matched;
+		}
+		return Result::Mismatch;
+	}
+
+	const QString key = portalId.isEmpty() ? host : portalId;
+	const QString stored = storedPin(pins, key);
 	if (stored == hex)
 		return Result::Matched;
 	if (!stored.isEmpty())
@@ -61,11 +97,11 @@ PinStore::Result PinStore::check(const QString &key, const QByteArray &sha256)
 	return Result::Pinned;
 }
 
-UpstreamConnector::UpstreamConnector(const QList<Endpoint> &endpoints, const QString &pinKey, PinStore *pins,
+UpstreamConnector::UpstreamConnector(const QList<Endpoint> &endpoints, const QString &portalId, PinStore *pins,
 	QObject *parent)
 	: QObject(parent)
 	, m_endpoints(endpoints)
-	, m_pinKey(pinKey)
+	, m_portalId(portalId)
 	, m_pins(pins)
 {
 	m_timeout.setSingleShot(true);
@@ -150,9 +186,10 @@ void UpstreamConnector::onEncrypted()
 		return;
 	}
 	const QByteArray digest = certificate.digest(QCryptographicHash::Sha256);
-	switch (m_pins->check(m_pinKey, digest)) {
+	switch (m_pins->check(m_portalId, endpoint.host, digest)) {
 	case PinStore::Result::Pinned:
-		qInfo().noquote() << "pinned TLS certificate of" << m_pinKey << "sha256" << digest.toHex(':');
+		qInfo().noquote() << "pinned TLS certificate of" << (m_portalId.isEmpty() ? endpoint.host : m_portalId)
+			<< "sha256" << digest.toHex(':');
 		break;
 	case PinStore::Result::Matched:
 		break;

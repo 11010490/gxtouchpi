@@ -46,11 +46,16 @@ class TestUpstream : public QObject {
 	Q_OBJECT
 private Q_SLOTS:
 	void initTestCase();
+	void endpointsForTlsMode_data();
+	void endpointsForTlsMode();
 	void certificatePinnedOnFirstUseAndChangeRefused();
+	void unidentifiedCerboMustMatchPin();
 	void plainFallbackWhenTlsPortClosed();
 	void noPlainFallbackAfterTlsFailure();
 
 private:
+	QString connectTls(bool certificateA, const QString &portalId, PinStore *pins);
+
 	QTemporaryDir m_dir;
 	QSslCertificate m_certA, m_certB;
 	QSslKey m_keyA, m_keyB;
@@ -65,33 +70,100 @@ void TestUpstream::initTestCase()
 		QSKIP("openssl is needed to create test certificates");
 }
 
+// Connects to a TLS server with certificate A or B: an empty string when
+// connected, else the failure reason.
+QString TestUpstream::connectTls(bool certificateA, const QString &portalId, PinStore *pins)
+{
+	QSslServer server;
+	QSslConfiguration tls = QSslConfiguration::defaultConfiguration();
+	tls.setLocalCertificate(certificateA ? m_certA : m_certB);
+	tls.setPrivateKey(certificateA ? m_keyA : m_keyB);
+	server.setSslConfiguration(tls);
+	if (!server.listen(QHostAddress::LocalHost, 0))
+		return QStringLiteral("cannot listen");
+
+	UpstreamConnector connector({ { QStringLiteral("127.0.0.1"), server.serverPort(), true } }, portalId, pins);
+	QSignalSpy connected(&connector, &UpstreamConnector::connected);
+	QSignalSpy failed(&connector, &UpstreamConnector::failed);
+	connector.start();
+	if (!QTest::qWaitFor([&] { return connected.count() + failed.count() > 0; }, 10000))
+		return QStringLiteral("no result");
+	if (!failed.isEmpty())
+		return failed.first().first().toString();
+	delete connector.takeSocket();
+	return {};
+}
+
+void TestUpstream::endpointsForTlsMode_data()
+{
+	QTest::addColumn<int>("tls");
+	QTest::addColumn<int>("port");
+	QTest::addColumn<bool>("pinned");
+	QTest::addColumn<QString>("expected");
+
+	const int autoTls = int(Config::Tls::Auto);
+	QTest::newRow("auto, not paired") << autoTls << 0 << false
+									  << QStringLiteral("mqtts://cerbo:8883 mqtt://cerbo:1883");
+	QTest::newRow("auto, paired") << autoTls << 0 << true << QStringLiteral("mqtts://cerbo:8883");
+	QTest::newRow("auto, paired, port 1883") << autoTls << 1883 << true << QStringLiteral("mqtts://cerbo:8883");
+	QTest::newRow("auto, paired, port 8884") << autoTls << 8884 << true << QStringLiteral("mqtts://cerbo:8884");
+	QTest::newRow("auto, not paired, port 1883") << autoTls << 1883 << false << QStringLiteral("mqtt://cerbo:1883");
+	QTest::newRow("on") << int(Config::Tls::On) << 0 << false << QStringLiteral("mqtts://cerbo:8883");
+	QTest::newRow("off, paired") << int(Config::Tls::Off) << 0 << true << QStringLiteral("mqtt://cerbo:1883");
+}
+
+void TestUpstream::endpointsForTlsMode()
+{
+	QFETCH(int, tls);
+	QFETCH(int, port);
+	QFETCH(bool, pinned);
+	QFETCH(QString, expected);
+
+	Config config;
+	config.tls = Config::Tls(tls);
+	config.port = quint16(port);
+	CerboInfo cerbo;
+	cerbo.host = QStringLiteral("cerbo");
+	QStringList endpoints;
+	for (const Endpoint &endpoint : endpointsFor(cerbo, config, pinned))
+		endpoints << endpoint.toString();
+	QCOMPARE(endpoints.join(u' '), expected);
+}
+
 void TestUpstream::certificatePinnedOnFirstUseAndChangeRefused()
 {
 	PinStore pins(m_dir.filePath(QStringLiteral("pins.json")));
 	const QString portal = QStringLiteral("c0619ab12345");
 
-	for (const bool sameCertificate : { true, true, false }) {
-		QSslServer server;
-		QSslConfiguration tls = QSslConfiguration::defaultConfiguration();
-		tls.setLocalCertificate(sameCertificate ? m_certA : m_certB);
-		tls.setPrivateKey(sameCertificate ? m_keyA : m_keyB);
-		server.setSslConfiguration(tls);
-		QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+	QVERIFY(!pins.hasPin(portal));
+	QCOMPARE(connectTls(true, portal, &pins), QString());
+	QVERIFY(pins.hasPin(portal));
+	QCOMPARE(connectTls(true, portal, &pins), QString());
+	const QString error = connectTls(false, portal, &pins);
+	QVERIFY2(error.contains(QStringLiteral("certificate changed")), qPrintable(error));
+}
 
-		UpstreamConnector connector({ { QStringLiteral("127.0.0.1"), server.serverPort(), true } }, portal, &pins);
-		QSignalSpy connected(&connector, &UpstreamConnector::connected);
-		QSignalSpy failed(&connector, &UpstreamConnector::failed);
-		connector.start();
-		QTRY_VERIFY(connected.count() + failed.count() == 1);
-		if (sameCertificate) {
-			QCOMPARE(connected.count(), 1);
-			delete connector.takeSocket();
-		} else {
-			QCOMPARE(failed.count(), 1);
-			QVERIFY2(failed.first().first().toString().contains(QStringLiteral("certificate changed")),
-				qPrintable(failed.first().first().toString()));
-		}
-	}
+void TestUpstream::unidentifiedCerboMustMatchPin()
+{
+	// Before pairing, a Cerbo without known portal ID (venus.local) is pinned
+	// under its host name.
+	PinStore fresh(m_dir.filePath(QStringLiteral("pins-unidentified-fresh.json")));
+	QVERIFY(!fresh.hasPin(QString()));
+	QCOMPARE(connectTls(true, QString(), &fresh), QString());
+	QCOMPARE(fresh.keys(), QStringList { QStringLiteral("127.0.0.1") });
+	QVERIFY(fresh.hasPin(QString()));
+
+	// Once paired, it has to be a paired Cerbo, and it gets no pin of its own.
+	PinStore pins(m_dir.filePath(QStringLiteral("pins-unidentified.json")));
+	const QString portal = QStringLiteral("c0619ab12345");
+	QCOMPARE(connectTls(true, portal, &pins), QString());
+	QVERIFY(pins.hasPin(QString()));
+	QVERIFY(pins.hasPin(portal.toUpper()));
+	QVERIFY(!pins.hasPin(QStringLiteral("c0619ab99999")));
+	QCOMPARE(connectTls(true, QString(), &pins), QString());
+	const QString error = connectTls(false, QString(), &pins);
+	QVERIFY2(error.contains(QStringLiteral("certificate changed")), qPrintable(error));
+	QCOMPARE(pins.keys(), QStringList { portal });
 }
 
 void TestUpstream::plainFallbackWhenTlsPortClosed()
