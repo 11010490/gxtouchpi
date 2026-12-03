@@ -18,6 +18,10 @@ public:
 	// Venus OS version reported by the Cerbo; warns when it differs from the
 	// release the bundled gui-v2 was taken from.
 	void setVenusVersion(const QString &version);
+	// gui-v2 is connected to the bridge and waits while the bridge tries to
+	// reach the Cerbo: gui-v2 sends nothing then, which is not a freeze.
+	// Reported as "waitingForCerbo".
+	void setWaitingForCerbo(bool waiting);
 
 	// gui-v2 sent something. Reported as "guiLastActivityUptime" in
 	// CLOCK_BOOTTIME seconds (as /proc/uptime, unaffected by clock steps), for

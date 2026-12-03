@@ -63,6 +63,11 @@ void StatusFile::setVenusVersion(const QString &version)
 	}
 }
 
+void StatusFile::setWaitingForCerbo(bool waiting)
+{
+	set(QStringLiteral("waitingForCerbo"), waiting);
+}
+
 void StatusFile::guiActive()
 {
 	m_guiActivity = bootTimeSeconds();

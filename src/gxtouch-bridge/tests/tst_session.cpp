@@ -423,16 +423,20 @@ void TestSession::clientWaitsUntilCerboAnswers()
 	const quint16 cerboPort = probe.serverPort();
 	probe.close();
 
-	Bridge bridge(config(cerboPort, false));
+	const Config cfg = config(cerboPort, false);
+	Bridge bridge(cfg);
 	Client client(bridge.port());
 	client.sendConnect();
 	QTest::qWait(700);
 	QVERIFY(!client.gotConnAck());
+	// gui-v2 sends nothing while it waits: the freeze watchdog must know.
+	QTRY_VERIFY(readStatus(cfg).value(QStringLiteral("waitingForCerbo")).toBool());
 
 	FakeCerbo cerbo;
 	QVERIFY(cerbo.listen(cerboPort));
 	QTRY_VERIFY_WITH_TIMEOUT(client.gotConnAck(), 12000);
 	QVERIFY(cerbo.lastConnect);
+	QTRY_VERIFY(!readStatus(cfg).value(QStringLiteral("waitingForCerbo")).toBool());
 }
 
 void TestSession::heartbeatsKeepSessionAlive()

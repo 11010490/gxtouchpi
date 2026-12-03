@@ -163,6 +163,7 @@ void ProxySession::handleConnect(const mqtt::Packet &packet)
 	}
 	m_connectPacket = mqtt::makeConnect(*connectPacket).serialize();
 	m_state = State::ConnectingUpstream;
+	m_status->setWaitingForCerbo(true);
 	connectUpstream();
 }
 
@@ -254,6 +255,7 @@ void ProxySession::onUpstreamData()
 		}
 		sendToClient(*packet);
 		m_state = State::Relaying;
+		m_status->setWaitingForCerbo(false);
 		if (*code == 0) {
 			qInfo().noquote() << "session" << m_id << "connected to the Cerbo GX at" << m_endpoint;
 			m_failures = 0;
@@ -429,6 +431,7 @@ void ProxySession::finish(const QString &reason)
 	if (!reason.isEmpty())
 		qInfo().noquote() << "session" << m_id << "closed:" << reason;
 	m_retryTimer.stop();
+	m_status->setWaitingForCerbo(false);
 	m_heartbeatTimer.stop();
 	if (m_connector) {
 		m_connector->deleteLater();
