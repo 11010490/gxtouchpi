@@ -129,8 +129,15 @@ if [ "$mode" = setup-repo ]; then
 		--description "Signed system updates for the gxtouchpi GX Touch display (installed only if signed with the owner's YubiKey)"
 	gh repo edit "$REPO" --enable-issues=false --enable-wiki=false --enable-projects=false
 	# Its README carries the notices the licences require of published copies.
+	# Committed as the account's GitHub noreply address, never a real email:
+	# the project is public.
+	login=$(gh api user --jq .login)
+	email="$(gh api user --jq .id)+$login@users.noreply.github.com"
 	gh api -X PUT "repos/$REPO/contents/README.md" -f message="What this is; licences" \
+		-f "author[name]=$login" -f "author[email]=$email" -f "committer[name]=$login" -f "committer[email]=$email" \
 		-f content="$(sed "s/{owner}/${REPO%%/*}/g" "$ROOT/scripts/updates-README.md" | base64 -w0)" > /dev/null
+	gh api "repos/$REPO/commits" --jq '.[] | .commit.author.email, .commit.committer.email' | grep -qvx "$email" &&
+		echo "warning: github.com/$REPO has commits with another email: check them before publishing" >&2
 	echo "Created github.com/$REPO."
 	exit 0
 fi
