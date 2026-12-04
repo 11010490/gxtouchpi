@@ -11,6 +11,8 @@
 #
 # Options:
 #   --set KEY=VALUE        set a gxtouch.txt setting (repeatable), e.g. --set WIFI_SSID=Home
+#   --settings FILE        KEY=VALUE lines to set, like --set; keeps passwords
+#                          off the command line, where other programs see them
 #   --authorized-keys FILE enable SSH with these public keys
 #   --full                 also overwrite the data partition (display settings,
 #                          Cerbo TLS pin, SSH host keys); default keeps it when
@@ -43,6 +45,13 @@ while [ $# -gt 0 ]; do
 		--full) full=1 ;;
 		-y) yes=1 ;;
 		--set) [ $# -ge 2 ] || die "--set needs KEY=VALUE"; settings+=("$2"); shift ;;
+		--settings)
+			[ $# -ge 2 ] && [ -r "$2" ] || die "--settings needs a readable file"
+			while IFS= read -r line || [ -n "$line" ]; do
+				[ -z "$line" ] || settings+=("$line")
+			done < "$2"
+			shift
+			;;
 		--authorized-keys) [ $# -ge 2 ] || die "--authorized-keys needs a file"; keys_file=$2; shift ;;
 		--device) [ $# -ge 2 ] || die "--device needs a block device"; device=$2; shift ;;
 		-h | --help) sed -n '2,/^$/s/^# \{0,1\}//p' "$0"; exit 0 ;;

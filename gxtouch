@@ -1,0 +1,32 @@
+#!/bin/sh
+# The GX Touch manager: a terminal UI for everything from a fresh clone to a
+# display that keeps itself up to date (setup checks, build, flash, updates,
+# YubiKey signing, maintenance).
+#
+#   ./gxtouch
+#
+# The first run sets up its Python environment in .cache/tui-venv (Textual,
+# pinned with hashes in tui/requirements.txt); it needs python3 with venv.
+
+set -eu
+
+ROOT=$(cd "$(dirname "$0")" && pwd)
+VENV=$ROOT/.cache/tui-venv
+REQUIREMENTS=$ROOT/tui/requirements.txt
+
+if [ ! -x "$VENV/bin/python" ] || ! cmp -s "$REQUIREMENTS" "$VENV/requirements.txt"; then
+	command -v python3 > /dev/null || {
+		echo "gxtouch: needs Python 3 (Debian/Ubuntu: sudo apt install python3 python3-venv)" >&2
+		exit 1
+	}
+	echo "Setting up the GX Touch manager (once, about half a minute)..."
+	rm -rf "$VENV"
+	python3 -m venv "$VENV" || {
+		echo "gxtouch: cannot create a Python environment (Debian/Ubuntu: sudo apt install python3-venv)" >&2
+		exit 1
+	}
+	"$VENV/bin/pip" install -q --disable-pip-version-check --require-hashes -r "$REQUIREMENTS"
+	cp "$REQUIREMENTS" "$VENV/requirements.txt"
+fi
+
+PYTHONPATH=$ROOT/tui exec "$VENV/bin/python" -m gxtouch_tui "$@"

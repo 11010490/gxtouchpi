@@ -4,6 +4,10 @@
 #   scripts/publish-update.sh             sign this build with the YubiKey and upload it
 #   scripts/publish-update.sh --new-key   create the signing key on a YubiKey
 #   scripts/publish-update.sh --dir DIR   sign, but write the files to DIR instead
+#   scripts/publish-update.sh --setup-repo  create the public GitHub project
+#                                         for the updates (once)
+#   scripts/publish-update.sh --status    key=value lines: key, YubiKey,
+#                                         GitHub project, latest release, ...
 #   options: --key FILE  signing key (default ~/.ssh/id_ed25519_sk_rk_gxtouch-update,
 #                        the name ssh-keygen -K gives it when getting it back)
 #
@@ -30,7 +34,7 @@ SIGNERS=$TARGET/usr/lib/gxtouch/update-signers
 REPO=11010490/gxtouchpi-updates
 NS=gxtouch-update
 key=$HOME/.ssh/id_ed25519_sk_rk_$NS
-new_key=0
+mode=publish
 dir=
 
 die() { echo "publish-update.sh: $1" >&2; exit "${2:-1}"; }
@@ -39,7 +43,9 @@ yubikey_present() { grep -qx 1050 /sys/bus/usb/devices/*/idVendor 2> /dev/null; 
 
 while [ $# -gt 0 ]; do
 	case $1 in
-	--new-key) new_key=1 ;;
+	--new-key) mode=new-key ;;
+	--setup-repo) mode=setup-repo ;;
+	--status) mode=status ;;
 	--dir) dir=$2; shift ;;
 	--key) key=$2; shift ;;
 	*) die "unknown option $1 (see the top of this script)" 2 ;;
@@ -47,7 +53,47 @@ while [ $# -gt 0 ]; do
 	shift
 done
 
-if [ "$new_key" = 1 ]; then
+yes_no() { if "$@" > /dev/null 2>&1; then echo yes; else echo no; fi; }
+key_listed() { [ -r "$key.pub" ] && [ -r "$1" ] && grep -qF "$(cut -d' ' -f2 "$key.pub")" "$1"; }
+github_ok() { command -v gh > /dev/null && gh auth status > /dev/null 2>&1; }
+
+if [ "$mode" = status ]; then
+	echo "repo=$REPO"
+	echo "key=$(yes_no test -r "$key")"
+	echo "yubikey=$(yes_no yubikey_present)"
+	echo "signers_in_sources=$(grep -c '^[^#]' "$SIGNERS_SRC" || true)"
+	echo "key_in_sources=$(yes_no key_listed "$SIGNERS_SRC")"
+	echo "key_in_build=$(yes_no key_listed "$SIGNERS")"
+	build=$(cat "$TARGET/etc/gxtouch/build-id" 2> /dev/null || true)
+	echo "build=$build"
+	if ! github_ok; then
+		echo "github=no"
+		exit 0
+	fi
+	echo "github=yes"
+	echo "repo_exists=$(yes_no gh repo view "$REPO" --json name)"
+	echo "latest=$(gh release view --repo "$REPO" --json tagName --jq .tagName 2> /dev/null || true)"
+	echo "build_published=$(yes_no test -n "$build" -a -n "$(gh release view "$build" --repo "$REPO" --json tagName 2> /dev/null)")"
+	exit 0
+fi
+
+if [ "$mode" = setup-repo ]; then
+	github_ok || die "log in to GitHub first: gh auth login" 2
+	if gh repo view "$REPO" --json name > /dev/null 2>&1; then
+		echo "github.com/$REPO exists already."
+		exit 0
+	fi
+	gh repo create "$REPO" --public \
+		--description "Signed system updates for the gxtouchpi GX Touch display (installed only if signed with the owner's YubiKey)"
+	gh repo edit "$REPO" --enable-issues=false --enable-wiki=false --enable-projects=false
+	# Its README carries the notices the licences require of published copies.
+	gh api -X PUT "repos/$REPO/contents/README.md" -f message="What this is; licences" \
+		-f content="$(base64 -w0 < "$ROOT/scripts/updates-README.md")" > /dev/null
+	echo "Created github.com/$REPO."
+	exit 0
+fi
+
+if [ "$mode" = new-key ]; then
 	[ ! -e "$key" ] || die "$key exists already"
 	yubikey_present || die "plug in your YubiKey" 2
 	echo "Creating the update signing key on your YubiKey: enter its PIN and touch the sensor when asked."

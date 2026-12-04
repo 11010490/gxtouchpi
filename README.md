@@ -38,6 +38,34 @@ flowchart LR
 
 ## Quick start
 
+The **GX Touch manager** guides you through everything below, from a fresh
+clone to a display that keeps itself up to date, and does the maintenance
+afterwards:
+
+```sh
+./gxtouch
+```
+
+Its **Overview** lists each step with its state (✓ done, ! needs
+attention, ✗ to do) and opens the page for the next one:
+
+| Page | |
+|---|---|
+| Computer | Docker, disk space, tools, SSH key, GitHub login; installs what is missing |
+| Cerbo | What to turn on, finding the Cerbo on the network, testing the connection |
+| Build | Building with live progress, the bridge tests, keeping a copy of an image |
+| Flash | The settings (passwords are only written to the card), USB mode, flashing |
+| Display | Its state, installing a build over the network, logs, restarts, a shell |
+| Signing | The YubiKey key (or getting it back on a new computer), the updates project, publishing |
+| Maintenance | Venus OS releases (follow, build and install in one go), git, the vulnerability report |
+| Guide | This README |
+
+It needs Python 3 with `venv` (Debian/Ubuntu: `python3-venv`); the first run
+installs its own copy of [Textual](https://textual.textualize.io) into
+`.cache/tui-venv`, pinned with hashes in `tui/requirements.txt`. Steps that ask
+questions (sudo, the YubiKey) run in the terminal, then you return to the
+manager. By hand, without the manager:
+
 1. **Cerbo:** turn on **Settings → Integrations → MQTT Access**, and note the
    password of **Settings → General → Access & Security → Local network
    security profile**.
@@ -159,6 +187,7 @@ makes the card bootable again without writing anything.
 | Option | |
 |---|---|
 | `--set KEY=VALUE` | set a [`gxtouch.txt`](#settings-gxtouchtxt) setting (repeatable) |
+| `--settings FILE` | `KEY=VALUE` lines to set, like `--set`, keeping passwords off the command line |
 | `--authorized-keys FILE` | enable SSH with these public keys |
 | `--full` | also reset the data partition |
 | `--config` | only edit `gxtouch.txt`, with `--set` or in an editor; does not write the image |
@@ -470,6 +499,7 @@ logs).
 | `br2-external/` | Buildroot external tree: defconfig, board files (kernel configuration, image layout), packages (system services, firewall), Qt patch, `buildroot-patches/` for Buildroot itself |
 | `src/gxtouch-bridge/` | The MQTT bridge (C++/Qt), with unit tests (`make test`) |
 | `scripts/` | Build, flash, network updates (`update-pi.sh`, `publish-update.sh`, `auto-update.sh`), gui-v2 version sync, kernel configuration, bridge tests, vulnerability report |
+| `gxtouch`, `tui/` | The GX Touch manager (Python, Textual) over those scripts |
 | `.github/workflows/` | Monthly vulnerability report |
 | `docker/` | Build container (Debian 12) |
 
