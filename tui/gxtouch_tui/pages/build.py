@@ -111,13 +111,18 @@ class BuildPage(Page):
         done: list[str] = []
 
         def on_line(line: str) -> None:
-            m = STEP.match(ANSI.sub("", line))
-            if not m:
+            line = ANSI.sub("", line)
+            m = STEP.match(line)
+            if m:
+                name, version, step = m.groups()
+                if step.startswith("Installing to target"):
+                    done.append(name)
+                now = f"{name} {version} – {step.lower()}"
+            elif line.startswith(">>>"):  # ">>>   Generating filesystem image rootfs.ext2"
+                now = line[3:].strip()
+            else:
                 return
-            name, version, step = m.groups()
-            if step.startswith("Installing to target"):
-                done.append(name)
-            progress.update(Text.assemble(("Now: ", "bold"), f"{name} {version} – {step.lower()}",
+            progress.update(Text.assemble(("Now: ", "bold"), now,
                                           (f"   ({len(done)} packages installed)", "grey70")))
 
         env = {"GXTOUCH_JOBS": self.gx.settings["jobs"], "GXTOUCH_MEMORY": self.gx.settings["memory"]}
