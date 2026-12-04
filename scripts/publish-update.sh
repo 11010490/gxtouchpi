@@ -6,12 +6,15 @@
 #   scripts/publish-update.sh --dir DIR   sign, but write the files to DIR instead
 #   scripts/publish-update.sh --setup-repo  create the public GitHub project
 #                                         for the updates (once)
+#   scripts/publish-update.sh --use-own-project  publish to your own GitHub
+#                                         project and trust only your keys
 #   scripts/publish-update.sh --status    key=value lines: key, YubiKey,
 #                                         GitHub project, latest release, ...
 #   options: --key FILE  signing key (default ~/.ssh/id_ed25519_sk_rk_gxtouch-update,
 #                        the name ssh-keygen -K gives it when getting it back)
 #
-# Uploads a release of github.com/$REPO with the compressed system
+# Uploads a release of the GitHub project in
+# br2-external/package/gxtouch-system/files/updates-repo with the compressed system
 # (rootfs.ext4.zst) and its description (update.txt: build, commit time,
 # SHA256, boot partition hash) signed with the YubiKey (update.txt.sig). The
 # Pi checks hourly (gxtouch-update --fetch) and installs a newer build whose
@@ -31,7 +34,9 @@ IMAGES=$ROOT/build/output/images
 TARGET=$ROOT/build/output/target
 SIGNERS_SRC=$ROOT/br2-external/package/gxtouch-system/files/update-signers
 SIGNERS=$TARGET/usr/lib/gxtouch/update-signers
-REPO=11010490/gxtouchpi-updates
+# The project the display fetches from; --use-own-project changes it.
+UPDATES_REPO=$ROOT/br2-external/package/gxtouch-system/files/updates-repo
+REPO=$(sed -n '/^[^#]/{p;q}' "$UPDATES_REPO")
 NS=gxtouch-update
 key=$HOME/.ssh/id_ed25519_sk_rk_$NS
 mode=publish
@@ -45,6 +50,7 @@ while [ $# -gt 0 ]; do
 	case $1 in
 	--new-key) mode=new-key ;;
 	--setup-repo) mode=setup-repo ;;
+	--use-own-project) mode=use-own-project ;;
 	--status) mode=status ;;
 	--dir) dir=$2; shift ;;
 	--key) key=$2; shift ;;
@@ -56,12 +62,25 @@ done
 yes_no() { if "$@" > /dev/null 2>&1; then echo yes; else echo no; fi; }
 key_listed() { [ -r "$key.pub" ] && [ -r "$1" ] && grep -qF "$(cut -d' ' -f2 "$key.pub")" "$1"; }
 github_ok() { command -v gh > /dev/null && gh auth status > /dev/null 2>&1; }
+# This computer's YubiKey keys (the usual one, a spare): their base64 parts.
+my_keys() { cat "$key.pub" "$HOME"/.ssh/*.pub 2> /dev/null | awk '$1 ~ /^sk-/ { print $2 }' | sort -u; }
+# Key lines in update-signers that are not this computer's.
+foreign_signers() {
+	local mine
+	mine=$(my_keys)
+	if [ -n "$mine" ]; then
+		grep '^[^#]' "$SIGNERS_SRC" | grep -cvF "$mine" || true
+	else
+		grep -c '^[^#]' "$SIGNERS_SRC" || true
+	fi
+}
 
 if [ "$mode" = status ]; then
 	echo "repo=$REPO"
 	echo "key=$(yes_no test -r "$key")"
 	echo "yubikey=$(yes_no yubikey_present)"
 	echo "signers_in_sources=$(grep -c '^[^#]' "$SIGNERS_SRC" || true)"
+	echo "foreign_signers=$(foreign_signers)"
 	echo "key_in_sources=$(yes_no key_listed "$SIGNERS_SRC")"
 	echo "key_in_build=$(yes_no key_listed "$SIGNERS")"
 	build=$(cat "$TARGET/etc/gxtouch/build-id" 2> /dev/null || true)
@@ -71,9 +90,30 @@ if [ "$mode" = status ]; then
 		exit 0
 	fi
 	echo "github=yes"
+	echo "repo_mine=$(yes_no test "${REPO%%/*}" = "$(gh api user --jq .login 2> /dev/null)")"
 	echo "repo_exists=$(yes_no gh repo view "$REPO" --json name)"
 	echo "latest=$(gh release view --repo "$REPO" --json tagName --jq .tagName 2> /dev/null || true)"
 	echo "build_published=$(yes_no test -n "$build" -a -n "$(gh release view "$build" --repo "$REPO" --json tagName 2> /dev/null)")"
+	exit 0
+fi
+
+if [ "$mode" = use-own-project ]; then
+	github_ok || die "log in to GitHub first: gh auth login" 2
+	own=$(gh api user --jq .login)/gxtouchpi-updates
+	sed -i "0,/^[^#]/s|^[^#].*|$own|" "$UPDATES_REPO"
+	# The other keys belong to whoever published to the previous project.
+	mine=$(my_keys)
+	awk -v mine="$mine" 'BEGIN { n = split(mine, k, "\n") }
+		/^#/ || /^[[:space:]]*$/ { print; next }
+		{ for (i = 1; i <= n; i++) if (k[i] != "" && index($0, k[i])) { print; next } }' \
+		"$SIGNERS_SRC" > "$SIGNERS_SRC.new"
+	mv "$SIGNERS_SRC.new" "$SIGNERS_SRC"
+	cat <<-EOF
+		The display will fetch updates from github.com/$own, signed only with your keys
+		(${UPDATES_REPO#"$ROOT/"}, ${SIGNERS_SRC#"$ROOT/"}).
+		Next: --setup-repo, --new-key if you have no key yet, then commit both files,
+		build, and install the build with scripts/update-pi.sh.
+	EOF
 	exit 0
 fi
 
@@ -83,12 +123,14 @@ if [ "$mode" = setup-repo ]; then
 		echo "github.com/$REPO exists already."
 		exit 0
 	fi
+	[ "${REPO%%/*}" = "$(gh api user --jq .login)" ] ||
+		die "github.com/$REPO is not yours to create; for your own project: --use-own-project" 2
 	gh repo create "$REPO" --public \
 		--description "Signed system updates for the gxtouchpi GX Touch display (installed only if signed with the owner's YubiKey)"
 	gh repo edit "$REPO" --enable-issues=false --enable-wiki=false --enable-projects=false
 	# Its README carries the notices the licences require of published copies.
 	gh api -X PUT "repos/$REPO/contents/README.md" -f message="What this is; licences" \
-		-f content="$(base64 -w0 < "$ROOT/scripts/updates-README.md")" > /dev/null
+		-f content="$(sed "s/{owner}/${REPO%%/*}/g" "$ROOT/scripts/updates-README.md" | base64 -w0)" > /dev/null
 	echo "Created github.com/$REPO."
 	exit 0
 fi
@@ -108,6 +150,8 @@ if [ "$mode" = new-key ]; then
 		that build on the Pi accepts updates you sign. If $key is lost, get it
 		back from the YubiKey: cd ~/.ssh && ssh-keygen -K
 	EOF
+	others=$(foreign_signers)
+	[ "$others" = 0 ] || echo "update-signers also trusts $others other key(s); to trust only yours: --use-own-project"
 	exit 0
 fi
 

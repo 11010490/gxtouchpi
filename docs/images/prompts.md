@@ -4,7 +4,7 @@ Made by `scripts/docs-diagrams.py`.
 
 ## Style
 
-Clean technical illustration for a hardware how-to guide, flat vector style with soft shading, on a plain very light warm-grey background (#F4F3F0) with generous margins. Palette: graphite (#2B2F36) for devices and cables, calm blue (#2F6FDE) for data and Wi-Fi, amber (#E39B2D) for corners, true-to-life proportions of the real devices. Labels: short, in a clear sans-serif font, dark grey, each exactly as written in quotes in the description, each appearing exactly once, and nothing else; no other text, no headings, no brand names or logos, no watermark, no title.
+Clean technical illustration for a hardware how-to guide, flat vector style with soft shading, on a plain very light warm-grey background (#F4F3F0) with generous margins. Palette: graphite (#2B2F36) for devices and cables, calm blue (#2F6FDE) for data and Wi-Fi, amber (#E39B2D) for power, a little green (#2FA86B) for 'this is right'. Thin consistent line weights, rounded corners, true-to-life proportions of the real devices. Labels: short, in a clear sans-serif font, dark grey, each exactly as written in quotes in the description, each appearing exactly once, and nothing else; no other text, no headings, no brand names or logos, no watermark, no title.
 
 ## overview.webp (16:9)
 

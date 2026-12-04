@@ -8,7 +8,8 @@ from textual.app import ComposeResult
 from textual.widgets import Button, OptionList, Static
 from textual.widgets.option_list import Option
 
-from ..checks import BAD, OK, UNKNOWN, WARN, signing_public_key
+from ..checks import BAD, OK, SIGNERS_FILE, UNKNOWN, WARN, signer_keys
+from ..core import read
 from ..widgets import Page, icon
 
 
@@ -80,17 +81,24 @@ class OverviewPage(Page):
                         "display" if p.connected else "cerbo"))
 
         pub = s.publish
+        source_keys = signer_keys(read(SIGNERS_FILE))
         if pub is None:
-            out.append((UNKNOWN, "YubiKey signing key", "checking…", "signing"))
-            out.append((UNKNOWN, "Updates project on GitHub", "checking…", "signing"))
+            out.append((UNKNOWN, "Display updates itself", "checking…", "signing"))
+        elif not source_keys:
+            out.append((OK, "Display updates itself", "off: updates only come from this computer (your choice)",
+                        "signing"))
+        elif pub.get("repo_mine") == "no":
+            owner = pub.get("repo", "").split("/")[0]
+            out.append((OK, "Display updates itself",
+                        f"with {owner}'s signed updates (your own instead: Signing page)", "signing"))
         else:
             if pub.get("key") == "yes" and pub.get("key_in_sources") == "yes":
                 out.append((OK, "YubiKey signing key", "set up", "signing"))
-            elif pub.get("signers_in_sources", "0") != "0" and pub.get("key") != "yes":
+            elif pub.get("key") != "yes":
                 out.append((WARN, "YubiKey signing key", "the sources trust a key that is not on this computer: "
                             "the project author's, or yours from another computer", "signing"))
             else:
-                out.append((BAD, "YubiKey signing key", "not set up", "signing"))
+                out.append((BAD, "YubiKey signing key", "not trusted by the sources", "signing"))
             if pub.get("github") != "yes":
                 out.append((WARN, "Updates project on GitHub", "log in to GitHub first", "computer"))
             elif pub.get("repo_exists") == "yes":
@@ -98,14 +106,14 @@ class OverviewPage(Page):
             else:
                 out.append((BAD, "Updates project on GitHub", "not created yet", "signing"))
 
-        key = signing_public_key()
-        if not (p and p.reachable):
-            out.append((UNKNOWN, "Display accepts your signed updates", "display not reachable", "signing"))
-        elif key and key in p.signers:
-            out.append((OK, "Display accepts your signed updates", "it fetches them by itself", "signing"))
-        else:
-            out.append((BAD, "Display accepts your signed updates",
-                        "install a build with your key (Display page)", "signing"))
+        if source_keys:
+            if not (p and p.reachable):
+                out.append((UNKNOWN, "Display accepts the signed updates", "display not reachable", "signing"))
+            elif source_keys <= signer_keys(p.signers):
+                out.append((OK, "Display accepts the signed updates", "it fetches them by itself", "signing"))
+            else:
+                out.append((BAD, "Display accepts the signed updates",
+                            "install a build with the keys in update-signers (Display page)", "signing"))
 
         if p and p.reachable and p.bridge.get("venusVersion"):
             shown, cerbo = p.gui.get("VENUS_RELEASE", "?"), p.bridge["venusVersion"]

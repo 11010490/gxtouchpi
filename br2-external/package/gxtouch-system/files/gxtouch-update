@@ -20,8 +20,9 @@
 
 set -eu
 
-RELEASES=https://github.com/11010490/gxtouchpi-updates/releases
-# ssh-keygen allowed signers: the YubiKey keys of publish-update.sh.
+# The GitHub project of published updates (owner/name), and the ssh-keygen
+# allowed signers: the YubiKey keys of publish-update.sh.
+UPDATES_REPO=/usr/lib/gxtouch/updates-repo
 SIGNERS=/usr/lib/gxtouch/update-signers
 
 die() { echo "gxtouch-update: $*" >&2; exit 1; }
@@ -111,6 +112,9 @@ case ${1:-} in
 		exit 0
 	}
 	[ -n "$slot" ] || die "this system was not started by U-Boot with a slot: flash the card by cable"
+	repo=$(sed -n '/^[^#]/{p;q}' "$UPDATES_REPO" 2> /dev/null || true)
+	[ -n "$repo" ] || die "no updates project in $UPDATES_REPO"
+	RELEASES=https://github.com/$repo/releases
 	dir=$(mktemp -d)
 	trap 'rm -rf "$dir"' EXIT
 	download() { curl -fsSL --proto =https --max-time 60 -o "$dir/$1" "$RELEASES/latest/download/$1"; }

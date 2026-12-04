@@ -146,7 +146,8 @@ esac
 # once per build, unless the Pi runs it already (step 3) or it is published.
 if [ "$(cat "$STATE/publish-notified" 2> /dev/null)" != "$want" ] &&
 	! grep -q "runs build $want" "$STATE/update.log" &&
-	! gh release view "$want" --repo 11010490/gxtouchpi-updates > /dev/null 2>&1; then
+	! gh release view "$want" --repo "$(sed -n '/^[^#]/{p;q}' br2-external/package/gxtouch-system/files/updates-repo)" \
+		> /dev/null 2>&1; then
 	notify "GX Touch build $want is ready" "To let the display fetch it, run scripts/publish-update.sh"
 	echo "$want" > "$STATE/publish-notified"
 fi

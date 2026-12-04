@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from textual.widgets import Input, RichLog, Select
+from textual.widgets import Button, Input, RichLog, Select
 
 import gxtouch_tui.core as core
 import gxtouch_tui.pages.flash as flash_page
@@ -101,6 +101,23 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
                 page.query_one(f"#{key}", Input).value = value
                 self.assertIsNone(page.values(), f"{key}={value} accepted")
                 page.query_one(f"#{key}", Input).value = ""
+
+    async def test_someone_elses_updates_are_a_choice_not_a_fault(self) -> None:
+        app = OfflineApp()
+        async with app.run_test(size=(150, 50)) as pilot:
+            app.state.publish = {"repo": "author/gxtouchpi-updates", "github": "yes", "repo_mine": "no",
+                                 "repo_exists": "yes", "key": "no", "signers_in_sources": "1",
+                                 "foreign_signers": "1", "key_in_sources": "no", "key_in_build": "no"}
+            app.update_views()
+            await pilot.pause()
+            steps = {title: (state, detail) for state, title, detail, _ in app.query_one("#overview").steps()}
+            self.assertEqual(steps["Display updates itself"][0], "ok")
+            self.assertIn("author's signed updates", steps["Display updates itself"][1])
+            self.assertNotIn("YubiKey signing key", steps)
+            signing = app.query_one("#signing")
+            shown = {b.id for b in signing.query(Button) if b.display}
+            self.assertIn("own-project", shown)
+            self.assertTrue({"publish", "new-key", "recover", "setup-repo"}.isdisjoint(shown), shown)
 
     async def test_next_step_opens_the_first_unfinished_step(self) -> None:
         app = OfflineApp()

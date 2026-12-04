@@ -1,0 +1,5 @@
+# The GitHub project (owner/name) the display fetches signed updates from, and
+# scripts/publish-update.sh publishes to; installed as /usr/lib/gxtouch/updates-repo.
+# Only updates signed with a key in update-signers are installed.
+# scripts/publish-update.sh --use-own-project switches to your own.
+11010490/gxtouchpi-updates

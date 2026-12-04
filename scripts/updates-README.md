@@ -17,4 +17,4 @@ The other components (Linux, BusyBox, systemd, Qt and others) are open-source
 software under their own licences, among them the GPL and LGPL. For three
 years after a release, the complete corresponding source code of those
 components is available on request from
-[11010490 on GitHub](https://github.com/11010490).
+[{owner} on GitHub](https://github.com/{owner}).

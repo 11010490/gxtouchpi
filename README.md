@@ -190,8 +190,9 @@ later with a new build installed over the network):
   git commit -am "No self-updates"
   ```
 
-- **Publish your own**: see [Updates the display fetches by
-  itself](#updates-the-display-fetches-by-itself).
+- **Publish your own** from your own GitHub project, signed with your own
+  YubiKey: see [Publishing your own](#updates-the-display-fetches-by-itself)
+  (one command switches the project over; you can also do it later).
 
 ### 4. Build the system
 
@@ -405,33 +406,31 @@ installs it as above, with the same trial and rollback, but only when:
 It downloads the whole update into memory and checks it before it writes
 anything, so a broken download never costs the previous system.
 
-**Whose updates?** As this project comes, the display checks
+**Whose updates?** The project the display checks is the one line in
+`br2-external/package/gxtouch-system/files/updates-repo`, and the keys it
+accepts are in `update-signers` next to it. As this project comes, that is
 [github.com/11010490/gxtouchpi-updates](https://github.com/11010490/gxtouchpi-updates)
-and accepts updates signed with that project author's YubiKey (the key line in
-`br2-external/package/gxtouch-system/files/update-signers`): a display built
-unchanged installs the author's updates. See
-[step 3](#3-decide-who-may-update-the-display) for the choices.
+with its author's key: a display built unchanged installs the author's
+updates. See [step 3](#3-decide-who-may-update-the-display) for the choices.
 
-**Publishing your own, set up once** (the manager's Signing page helps from
-step 2):
+**Publishing your own, set up once** (the manager's Signing page leads through
+it, with **Use my own updates project and key**):
 
-1. Make the updates project yours: replace `11010490/gxtouchpi-updates` with
-   `<your GitHub name>/gxtouchpi-updates` in `scripts/publish-update.sh`,
-   `scripts/auto-update.sh` and
-   `br2-external/package/gxtouch-system/files/gxtouch-update`; put your name in
-   the source-code offer in `scripts/updates-README.md`; remove the author's
-   key line from `update-signers`; then `git commit -am "My updates project"`.
-2. A YubiKey with a fingerprint sensor (YubiKey Bio), with a PIN and your
-   fingerprint enrolled: Yubico Authenticator → Passkeys.
-3. A GitHub account and its command-line tool: `sudo apt install gh`, then
+1. A GitHub account and its command-line tool: `sudo apt install gh`, then
    `gh auth login`.
-4. Create the public updates project: `scripts/publish-update.sh --setup-repo`.
+2. Switch to your own project: `scripts/publish-update.sh --use-own-project`.
+   It sets `updates-repo` to `<your GitHub name>/gxtouchpi-updates` and keeps
+   only this computer's YubiKey keys in `update-signers`.
+3. Create that project on GitHub: `scripts/publish-update.sh --setup-repo`.
+4. A YubiKey with a fingerprint sensor (YubiKey Bio), with a PIN and your
+   fingerprint enrolled: Yubico Authenticator → Passkeys.
 5. Create the signing key on the YubiKey (enter its PIN, touch the sensor),
-   save it in git, and install a build that trusts it:
+   save the setup in git, and install a build that trusts it:
 
    ```sh
    scripts/publish-update.sh --new-key
-   git commit -m "Update signing key" br2-external/package/gxtouch-system/files/update-signers
+   git commit -m "My updates project" br2-external/package/gxtouch-system/files/update-signers \
+     br2-external/package/gxtouch-system/files/updates-repo
    make && make update
    ```
 

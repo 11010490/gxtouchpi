@@ -240,10 +240,21 @@ def publish() -> dict[str, str]:
     return kv(run([str(ROOT / "scripts/publish-update.sh"), "--status"], timeout=60).out)
 
 
-def signing_public_key() -> str:
-    """The base64 part of the update signing key, as in update-signers."""
-    parts = read(SIGNING_KEY.with_suffix(".pub")).split()
-    return parts[1] if len(parts) > 1 else ""
+SIGNERS_FILE = ROOT / "br2-external/package/gxtouch-system/files/update-signers"
+
+
+def signer_keys(text: str) -> set[str]:
+    """The base64 keys of ssh-keygen allowed-signers lines (principal, options, type, key)."""
+    keys = set()
+    for line in text.splitlines():
+        fields = line.split()
+        if not fields or fields[0].startswith("#"):
+            continue
+        for i, field in enumerate(fields[:-1]):
+            if field.startswith(("sk-ssh-", "ssh-", "sk-ecdsa-", "ecdsa-")):
+                keys.add(fields[i + 1])
+                break
+    return keys
 
 
 # --- The Cerbo ----------------------------------------------------------------------
