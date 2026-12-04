@@ -143,8 +143,10 @@ case ${PIPESTATUS[0]} in
 esac
 
 # 4. Signing needs you at the YubiKey (it refuses without a terminal): remind
-# once per build.
-if [ "$(cat "$STATE/publish-notified" 2> /dev/null)" != "$want" ]; then
+# once per build, unless the Pi runs it already (step 3) or it is published.
+if [ "$(cat "$STATE/publish-notified" 2> /dev/null)" != "$want" ] &&
+	! grep -q "runs build $want" "$STATE/update.log" &&
+	! gh release view "$want" --repo 11010490/gxtouchpi-updates > /dev/null 2>&1; then
 	notify "GX Touch build $want is ready" "To let the display fetch it, run scripts/publish-update.sh"
 	echo "$want" > "$STATE/publish-notified"
 fi
