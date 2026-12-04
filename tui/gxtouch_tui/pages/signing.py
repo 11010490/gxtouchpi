@@ -57,7 +57,8 @@ class SigningPage(Page):
             rows.append(Check("Signing key", OK, "on the YubiKey, trusted by the sources"))
         elif keys_in_sources and not has_key:
             rows.append(Check("Signing key", WARN, "the sources trust a key that is not on this computer",
-                              "Get the key back from the YubiKey"))
+                              "yours from another computer: Get the key back from the YubiKey; the project "
+                              "author's: see the Guide, “Decide who may update the display”"))
         elif has_key:
             rows.append(Check("Signing key", BAD, f"not in {SIGNERS}", "add its line from ~/.ssh/*.pub"))
         else:

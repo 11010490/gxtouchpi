@@ -43,7 +43,12 @@ image=$IMAGES/rootfs.ext4
 build=$(cat "$ROOT/build/output/target/etc/gxtouch/build-id")
 boot_hash=$(cat "$IMAGES/boot-files.sha256")
 
-ssh_pi() { ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 "root@$host" "$@"; }
+# accept-new: a newly flashed display's host key is recorded on first contact;
+# a changed one (reflashed with --full, another Pi) is still refused.
+ssh_pi() {
+	ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o StrictHostKeyChecking=accept-new \
+		"root@$host" "$@"
+}
 # Run this build's gxtouch-update on the Pi, not the installed one, so a fix to
 # it works with the update that brings it.
 UPDATER=$ROOT/build/output/target/usr/sbin/gxtouch-update
@@ -51,7 +56,11 @@ NEW=/run/gxtouch-update.new
 status() { ssh_pi "cat > $NEW && sh $NEW --status" < "$UPDATER" 2> /dev/null; }
 get() { sed -n "s/^$1=//p" <<< "$st"; }
 
-st=$(status) || die "cannot reach the Pi at $host, or it runs an image without network updates (flash it by cable once)" 2
+if ! st=$(status); then
+	# Why: SSH itself (name, key, host key), or an image without gxtouch-update.
+	why=$(ssh_pi true 2>&1 > /dev/null | tail -n 1 || true)
+	die "cannot reach the Pi at $host: ${why:-it runs an image without network updates (flash it by cable once)}" 2
+fi
 running=$(get build)
 if [ "$running" = "$build" ]; then
 	echo "The Pi already runs build $build."

@@ -87,8 +87,8 @@ class OverviewPage(Page):
             if pub.get("key") == "yes" and pub.get("key_in_sources") == "yes":
                 out.append((OK, "YubiKey signing key", "set up", "signing"))
             elif pub.get("signers_in_sources", "0") != "0" and pub.get("key") != "yes":
-                out.append((WARN, "YubiKey signing key", "not on this computer: get it back from the YubiKey",
-                            "signing"))
+                out.append((WARN, "YubiKey signing key", "the sources trust a key that is not on this computer: "
+                            "the project author's, or yours from another computer", "signing"))
             else:
                 out.append((BAD, "YubiKey signing key", "not set up", "signing"))
             if pub.get("github") != "yes":
