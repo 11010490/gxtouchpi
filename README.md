@@ -405,8 +405,9 @@ build, and the update state.
 ![Updates flow from left to right: the laptop builds, the YubiKey signs with a fingerprint, GitHub stores the update, and the display installs it, going back by itself if it fails](docs/images/updates.webp)
 
 The display can also update itself, wherever it is, without the computer:
-every hour it checks the newest release of a public GitHub project and
-installs it as above, with the same trial and rollback, but only when:
+once a day (and 10 minutes after it starts) it checks the newest release of a
+public GitHub project and installs it as above, with the same trial and
+rollback, but only when:
 
 - its description is signed with a YubiKey key built into the running system;
 - it is of a later version than the running system, so an old update cannot
@@ -450,10 +451,11 @@ it, with **Use my own updates project and key**):
 scripts/publish-update.sh     # put your finger on the YubiKey when it blinks
 ```
 
-The display installs it within about an hour. The published files contain no
+The display installs it within a day, or within 10 minutes of its next start
+(the manager's Display page can also make it look now). The published files contain no
 passwords or keys; those are only on the display's SD card. Signing needs you
-at the YubiKey: it does not work from a background job, so the hourly job only
-reminds you.
+at the YubiKey: it does not work from a background job, so the computer's
+optional hourly job only reminds you.
 
 **A new computer:** copy the `gxtouchpi` folder and `~/.ssh` from the old one:
 the display only lets in the old SSH key (without it, flash by cable with the

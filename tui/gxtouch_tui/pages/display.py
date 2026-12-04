@@ -104,8 +104,8 @@ class DisplayPage(Page):
                 rows.append(Check("Cerbo", BAD, b.get("error", "not connected"), "Cerbo page"))
             if p.fetch_timer:
                 rows.append(Check("Fetches your updates", OK if p.fetch_timer == "active" else WARN,
-                                  "hourly" + (f"; last: {p.fetch_last}" if p.fetch_last else ""),
-                                  "" if p.fetch_timer == "active" else "the hourly check is off"))
+                                  "daily" + (f"; last: {p.fetch_last}" if p.fetch_last else ""),
+                                  "" if p.fetch_timer == "active" else "the daily check is off"))
             if p.power:
                 power = [line.strip() for line in p.power.splitlines() if line.strip()]
                 low = any("LOW" in line or "throttl" in line.lower() for line in power)

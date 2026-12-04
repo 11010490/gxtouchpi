@@ -1,7 +1,7 @@
 #!/bin/sh
 # Install a new system into the other system slot: one scripts/update-pi.sh
 # on the build computer sends over SSH, or one scripts/publish-update.sh
-# published (gxtouch-fetch-update.timer runs --fetch hourly).
+# published (gxtouch-fetch-update.timer runs --fetch daily).
 #
 #   gxtouch-update --status      key=value lines: slot, build, slot counters, ...
 #   gxtouch-update --boot-hash   hash of the boot partition's files

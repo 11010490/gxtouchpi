@@ -164,5 +164,5 @@ class MaintenancePage(Page):
             self.gx.refresh_pi()
         else:
             self.notify("Built. The display is not in reach: publish the build (Signing page) and it installs it "
-                        "by itself within an hour.", timeout=20)
+                        "by itself within a day.", timeout=20)
         self.gx.refresh_publish()

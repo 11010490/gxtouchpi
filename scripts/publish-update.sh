@@ -17,7 +17,7 @@
 # br2-external/package/gxtouch-system/files/updates-repo with the compressed system
 # (rootfs.ext4.zst) and its description (update.txt: build, commit time,
 # SHA256, boot partition hash) signed with the YubiKey (update.txt.sig). The
-# Pi checks hourly (gxtouch-update --fetch) and installs a newer build whose
+# Pi checks daily (gxtouch-update --fetch) and installs a newer build whose
 # signature matches a key built into its system
 # (br2-external/package/gxtouch-system/files/update-signers), with the same
 # trial and rollback as update-pi.sh. Signing needs the YubiKey and your
@@ -209,4 +209,4 @@ fi
 gh release create "$build" --repo "$REPO" --latest --title "$build (Venus OS $venus)" \
 	--notes "System for the GX Touch display (Venus OS $venus). The display installs it only if update.txt.sig checks out against its update keys. Contains Victron Energy's gui-v2: this code is based on Victron Energy code (licence: /opt/victronenergy/gui-v2/LICENSE.txt in the system). Licences and source code of the other components: see the project's README." \
 	"$work/rootfs.ext4.zst" "$work/update.txt" "$work/update.txt.sig" > /dev/null
-echo "Published build $build (Venus OS $venus): the Pi installs it within about an hour while connected to the Cerbo."
+echo "Published build $build (Venus OS $venus): the Pi installs it within a day while connected to the Cerbo (restarting it, or its Display page's 'Check for a published update now', makes it look sooner)."
