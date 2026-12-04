@@ -22,6 +22,13 @@ CONFIG_ENV_SIZE=0x4000
 CONFIG_WDT=y
 CONFIG_WATCHDOG_TIMEOUT_MSECS=15000
 
+# No networking: the display only starts from its SD card. Leaves out DHCP,
+# PXE, TFTP and USB Ethernet with their bugs (e.g. CVE-2024-42040).
+CONFIG_NO_NET=y
+# CONFIG_NET is not set
+# CONFIG_NET_LWIP is not set
+# CONFIG_USB_HOST_ETHER is not set
+
 # No UEFI. (Video stays: the Raspberry Pi board code needs it.)
 # CONFIG_EFI_LOADER is not set
 # Host tool that needs GnuTLS; capsule updates are UEFI only.

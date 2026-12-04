@@ -49,8 +49,8 @@ done
 	{ echo "post-build: Qt Quick VectorImage is in the image, but cve-status.mk rules out its CVEs: update both" >&2; exit 1; }
 for uboot_config in "$BUILD_DIR"/uboot-*/.config; do
 	[ -f "$uboot_config" ] || { echo "post-build: no U-Boot configuration in $BUILD_DIR to check" >&2; exit 1; }
-	! grep -q -E '^CONFIG_(PROT_TCP|CMD_NFS|FIT)=y' "$uboot_config" ||
-		{ echo "post-build: U-Boot has TCP, NFS or FIT ($uboot_config), but cve-status.mk rules out their CVEs: update both" >&2; exit 1; }
+	! grep -q -E '^CONFIG_(NET|NET_LWIP|USB_HOST_ETHER|PROT_TCP|CMD_NFS|FIT)=y' "$uboot_config" ||
+		{ echo "post-build: U-Boot has networking, NFS or FIT ($uboot_config), but cve-status.mk rules out their CVEs: update both" >&2; exit 1; }
 done
 
 # Runs after depmod: an empty index means the drivers could not be read
