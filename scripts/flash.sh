@@ -264,4 +264,4 @@ sync
 umount "$mnt"
 unmount_card
 sync
-echo "Done. Disconnect the USB cable and power the Pi from its PWR IN port."
+echo "Done. Unplug the USB cable, plug the GX Touch's USB plug into the Pi's USB port, and power the Pi from its PWR IN port."

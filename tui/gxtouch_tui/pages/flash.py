@@ -216,8 +216,9 @@ class FlashPage(Page):
                 self.gx.settings["pi_host"] = f"{hostname}.local"
                 self.gx.settings.save()
             host = self.gx.settings["pi_host"]
-            self.notify("Flashed. Unplug the USB cable, connect the Pi to the GX Touch over HDMI and power it "
-                        f"from PWR IN. The screen appears in about 20 seconds; the display is then {host}.",
+            self.notify("Flashed. Unplug the USB cable, connect the GX Touch to the Pi (HDMI, and its USB plug in "
+                        "the Pi's USB port) and power the Pi from PWR IN. The screen appears in about 20 seconds; "
+                        f"the display is then {host}.",
                         timeout=30)
             self.set_timer(60, self.gx.refresh_pi)
 
