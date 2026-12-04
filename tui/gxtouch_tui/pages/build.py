@@ -91,7 +91,8 @@ class BuildPage(Page):
                 self.run_job(["scripts/test-bridge.sh"], "Bridge tests")
             case "run-target":
                 target = self.query_one("#target", Input).value.strip()
-                if re.fullmatch(r"[A-Za-z0-9._-]+", target) and "config" not in target:
+                interactive = re.search(r"(^|-)(menuconfig|nconfig|xconfig|gconfig)$", target)
+                if re.fullmatch(r"[A-Za-z0-9._-]+", target) and not interactive:
                     self.run_job(["scripts/build.sh", target], f"Buildroot {target}")
                 else:
                     self.notify("Give a Buildroot target such as venus-gui-v2-rebuild. Interactive ones "
