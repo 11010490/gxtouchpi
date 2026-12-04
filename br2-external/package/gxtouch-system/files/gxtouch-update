@@ -123,10 +123,11 @@ case ${1:-} in
 	field() { sed -n "s/^$1=//p" "$dir/update.txt"; }
 	valid() { printf '%s' "$2" | grep -qx "$1"; }
 	build=$(field build) time=$(field time) venus=$(field venus)
-	size=$(field size) sha=$(field sha256) hash=$(field boot_hash)
+	size=$(field size) sha=$(field sha256) hash=$(field boot_hash) zsha=$(field zst_sha256)
 	[ "$(field format)" = 1 ] && valid '[A-Za-z0-9._-]\{1,100\}' "$build" &&
 		valid '[0-9]\{1,12\}' "$time" && valid '[0-9]\{1,12\}' "$size" &&
-		valid '[0-9a-f]\{64\}' "$sha" && valid '[0-9a-f]\{64\}' "$hash" ||
+		valid '[0-9a-f]\{64\}' "$sha" && valid '[0-9a-f]\{64\}' "$hash" &&
+		valid '[0-9a-f]\{64\}' "$zsha" ||
 		die "the newest update's description is not in a format this system knows"
 
 	running=$(cat /etc/gxtouch/build-id)
@@ -144,11 +145,28 @@ case ${1:-} in
 		! grep -q '"connected": *true' /run/gxtouch-bridge/status.json 2> /dev/null; then
 		echo "build $build is available, but gui-v2 is not running connected to the Cerbo, so it could not prove itself; checking again later"
 	else
+		# Download all of it and check it against the signed SHA256 before
+		# --install touches the other slot, which holds the previous system:
+		# a broken download must not cost it. In RAM (/data is too small);
+		# an interrupted download continues at the next check.
+		store=/tmp/gxtouch-update
+		file=$store/$build.zst
+		mkdir -p "$store"
+		find "$store" -type f ! -name "$build.zst" -delete
+		downloaded() { [ -f "$file" ] && [ "$(sha256sum < "$file" | cut -d' ' -f1)" = "$zsha" ]; }
+		if ! downloaded; then
+			echo "Downloading build $build (Venus OS $venus)"
+			curl -fsSL --proto =https -C - --max-time 3600 --speed-limit 1024 --speed-time 120 \
+				-o "$file" "$RELEASES/download/$build/rootfs.ext4.zst" ||
+				die "the download of build $build broke off; continuing it at the next check"
+			downloaded || {
+				rm -f "$file"
+				die "the download of build $build does not match its signed SHA256; deleted it"
+			}
+		fi
 		echo "Installing build $build (Venus OS $venus) over build $running"
-		# --install checks what it wrote against the signed SHA256, so a
-		# broken or altered download is not booted.
-		curl -fsSL --proto =https --max-time 3600 --speed-limit 1024 --speed-time 120 \
-			"$RELEASES/download/$build/rootfs.ext4.zst" | "$0" --install "$sha" "$size" "$build"
+		"$0" --install "$sha" "$size" "$build" < "$file"
+		rm -f "$file"
 	fi
 	;;
 *)

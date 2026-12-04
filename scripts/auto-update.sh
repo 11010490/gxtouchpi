@@ -143,19 +143,25 @@ case ${PIPESTATUS[0]} in
 *) notify "GX Touch display update failed" "$(tail -n 1 "$STATE/update.log")" ;;
 esac
 
-# 4. Publish it for the Pi to fetch by itself (signed with the YubiKey).
-if [ "$(cat "$STATE/published" 2> /dev/null)" != "$want" ]; then
+# 4. Publish it for the Pi to fetch by itself (signed with the YubiKey):
+# one signing attempt per build, so a missed touch does not ask again every
+# hour; while the YubiKey is not plugged in, it waits for it.
+if [ "$(cat "$STATE/published" 2> /dev/null)" != "$want" ] &&
+	[ "$(cat "$STATE/publish-tried" 2> /dev/null)" != "$want" ]; then
 	scripts/publish-update.sh 2>&1 | tee "$STATE/publish.log"
 	case ${PIPESTATUS[0]} in
 	0) echo "$want" > "$STATE/published" ;;
 	2)
-		# Once per build: the YubiKey may stay unplugged for days.
 		if [ "$(cat "$STATE/publish-notified" 2> /dev/null)" != "$want" ]; then
 			notify "GX Touch update not published" "$(tail -n 1 "$STATE/publish.log")"
 			echo "$want" > "$STATE/publish-notified"
 		fi
 		;;
-	*) notify "GX Touch update not published" "$(tail -n 1 "$STATE/publish.log")" ;;
+	*)
+		echo "$want" > "$STATE/publish-tried"
+		notify "GX Touch update not published" \
+			"$(tail -n 1 "$STATE/publish.log") To publish it, run scripts/publish-update.sh"
+		;;
 	esac
 fi
 exit 0

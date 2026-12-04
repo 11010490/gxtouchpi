@@ -90,6 +90,10 @@ fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 venus=$(sed -n 's/^VENUS_RELEASE=//p' "$TARGET/etc/gxtouch/gui-v2.version")
+echo "Compressing the system (about a minute)"
+# stdin: zstd skips symbolic links given by name, and rootfs.ext4 is one.
+zstd -q -19 -T0 -c < "$image" > "$work/rootfs.ext4.zst"
+# zst_sha256: the Pi checks the download before it writes anything.
 cat > "$work/update.txt" <<-EOF
 	format=1
 	build=$build
@@ -97,6 +101,7 @@ cat > "$work/update.txt" <<-EOF
 	venus=$venus
 	size=$(stat -L -c %s "$image")
 	sha256=$(sha256sum < "$image" | cut -d' ' -f1)
+	zst_sha256=$(sha256sum < "$work/rootfs.ext4.zst" | cut -d' ' -f1)
 	boot_hash=$(cat "$IMAGES/boot-files.sha256")
 EOF
 echo "Signing build $build: touch your YubiKey's sensor when it blinks"
@@ -104,10 +109,6 @@ notify "Sign the display update" "Touch your YubiKey's sensor to publish build $
 ssh-keygen -q -Y sign -f "$key" -n "$NS" "$work/update.txt"
 ssh-keygen -Y verify -f "$SIGNERS" -I "$NS" -n "$NS" -s "$work/update.txt.sig" < "$work/update.txt" > /dev/null ||
 	die "the signature does not check out against build $build's update keys"
-
-echo "Compressing the system (about a minute)"
-# stdin: zstd skips symbolic links given by name, and rootfs.ext4 is one.
-zstd -q -19 -T0 -c < "$image" > "$work/rootfs.ext4.zst"
 
 if [ -n "$dir" ]; then
 	mkdir -p "$dir"
