@@ -85,9 +85,9 @@ class FlashPage(Page):
             with Horizontal(classes="row"):
                 yield Label(label)
                 if isinstance(kind, tuple):
-                    yield Select([(k, k) for k in kind], id=key, allow_blank=False)
+                    yield Select([(k, k) for k in kind], id=key, prompt="keep what the card has")
                 else:
-                    yield Input(id=key, password=kind == "password")
+                    yield Input(id=key, password=kind == "password", placeholder="keep what the card has")
 
     def on_mount(self) -> None:
         s = self.gx.settings
@@ -114,7 +114,7 @@ class FlashPage(Page):
     def remember(self, event) -> None:
         key = event.control.id
         if key in REMEMBERED or key == "ssh_key":
-            value = "" if event.value is Select.BLANK else str(event.value)
+            value = "" if event.value == Select.NULL else str(event.value)
             if self.gx.settings.get(key) != value:
                 self.gx.settings[key] = value
                 self.gx.settings.save()
@@ -137,7 +137,10 @@ class FlashPage(Page):
         lines = []
         for key, label, _ in FIELDS + ADVANCED:
             widget = self.query_one(f"#{key}")
-            value = str(widget.value).strip() if isinstance(widget, Select) else widget.value
+            if isinstance(widget, Select):
+                value = "" if widget.is_blank() else str(widget.value)
+            else:
+                value = widget.value
             if key == "WIFI_COUNTRY":
                 value = value.upper()
             if not value.strip():
@@ -157,9 +160,9 @@ class FlashPage(Page):
             lines = self.values()
             if lines is None:
                 return -1
-            key = self.query_one("#ssh_key", Select).value
-            if key is not Select.BLANK:
-                argv += ["--authorized-keys", str(key)]
+            keys = self.query_one("#ssh_key", Select)
+            if not keys.is_blank():
+                argv += ["--authorized-keys", str(keys.value)]
             if lines:
                 # Readable by this user only; sudo (root) reads it too.
                 fd, path = tempfile.mkstemp(prefix="gxtouch-settings-")
@@ -207,9 +210,11 @@ class FlashPage(Page):
                                     "then flash.sh waits for the Pi in USB mode and asks you to confirm the card "
                                     "(type y).")
         if rc == 0:
-            host = (self.query_one("#HOSTNAME", Input).value.strip() or "gxtouch") + ".local"
-            self.gx.settings["pi_host"] = host
-            self.gx.settings.save()
+            hostname = self.query_one("#HOSTNAME", Input).value.strip()
+            if hostname:
+                self.gx.settings["pi_host"] = f"{hostname}.local"
+                self.gx.settings.save()
+            host = self.gx.settings["pi_host"]
             self.notify("Flashed. Unplug the USB cable, connect the Pi to the GX Touch over HDMI and power it "
                         f"from PWR IN. The screen appears in about 20 seconds; the display is then {host}.",
                         timeout=30)

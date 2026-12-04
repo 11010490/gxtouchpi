@@ -23,10 +23,9 @@ REMEMBERED = (
     "WIFI_SSID", "WIFI_COUNTRY", "IP_ADDRESS", "GATEWAY", "DNS", "HOSTNAME",
     "CERBO_HOST", "CERBO_PORTAL_ID", "CERBO_MQTT_TLS", "GUI_RENDERER",
 )
+# Only the TUI's own settings have defaults: a gxtouch.txt setting is only
+# written to the card when the user gives it (empty keeps the card's).
 DEFAULTS = {
-    "HOSTNAME": "gxtouch",
-    "CERBO_MQTT_TLS": "auto",
-    "GUI_RENDERER": "gpu",
     "pi_host": "gxtouch.local",
     "ssh_key": "",
     "jobs": "4",

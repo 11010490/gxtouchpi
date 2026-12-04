@@ -28,7 +28,9 @@ if [ "${GXTOUCH_IN_CONTAINER:-}" != 1 ] && [ "${GXTOUCH_NO_DOCKER:-}" != 1 ]; th
 	[ -t 0 ] && [ -t 1 ] && tty=(-it)
 	mkdir -p "$CACHE/home"
 	# Same path inside and outside, so Buildroot's absolute paths stay valid.
-	exec docker run --rm "${tty[@]}" \
+	# --init: bash as the container's PID 1 would ignore the SIGTERM docker
+	# passes on when the build is stopped (Ctrl+C, the manager's Stop).
+	exec docker run --rm --init "${tty[@]}" \
 		--user "$(id -u):$(id -g)" \
 		--memory "${GXTOUCH_MEMORY:-8g}" \
 		-e HOME="$CACHE/home" -e GXTOUCH_IN_CONTAINER=1 -e GXTOUCH_JOBS="$JOBS" \

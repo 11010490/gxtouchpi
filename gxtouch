@@ -3,8 +3,8 @@
 # display that keeps itself up to date (setup checks, build, flash, updates,
 # YubiKey signing, maintenance).
 #
-#   ./gxtouch
-#
+#   ./gxtouch          the manager
+#   ./gxtouch --test   its tests (tui/tests; no display or network needed)
 # The first run sets up its Python environment in .cache/tui-venv (Textual,
 # pinned with hashes in tui/requirements.txt); it needs python3 with venv.
 
@@ -29,4 +29,7 @@ if [ ! -x "$VENV/bin/python" ] || ! cmp -s "$REQUIREMENTS" "$VENV/requirements.t
 	cp "$REQUIREMENTS" "$VENV/requirements.txt"
 fi
 
+if [ "${1:-}" = --test ]; then
+	PYTHONPATH=$ROOT/tui exec "$VENV/bin/python" -m unittest discover -s "$ROOT/tui/tests"
+fi
 PYTHONPATH=$ROOT/tui exec "$VENV/bin/python" -m gxtouch_tui "$@"
