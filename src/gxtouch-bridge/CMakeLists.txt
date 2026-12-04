@@ -14,6 +14,7 @@ add_library(gxtouchbridge STATIC
     src/discovery.cpp
     src/displaysettings.cpp
     src/mqtt.cpp
+    src/pairing.cpp
     src/session.cpp
     src/statusfile.cpp
     src/upstream.cpp
@@ -29,7 +30,7 @@ install(TARGETS gxtouch-bridge RUNTIME DESTINATION bin)
 if(GXTOUCH_BUILD_TESTS)
     enable_testing()
     find_package(Qt6 REQUIRED COMPONENTS Test)
-    foreach(name mqtt displaysettings session upstream)
+    foreach(name mqtt displaysettings session upstream pairing)
         add_executable(tst_${name} tests/tst_${name}.cpp)
         target_link_libraries(tst_${name} PRIVATE gxtouchbridge Qt6::Test)
         add_test(NAME ${name} COMMAND tst_${name})

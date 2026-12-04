@@ -1,0 +1,87 @@
+#!/bin/sh
+# Pair the display with the Cerbo GX (Venus OS 3.80 or later): it then logs
+# in with a login of its own instead of the security profile password. The
+# Cerbo lists it under Settings > Integrations > MQTT Devices, where Unpair
+# locks it out, and MQTT Access can be set to "Paired devices only".
+#
+#   gxtouch-pair                    pair. Switches the Cerbo's pairing mode on
+#                                   with the current login; if that does not
+#                                   work, switch it on at the Cerbo within
+#                                   2 minutes (MQTT Devices > Pairing mode)
+#   gxtouch-pair --forget           remove the pairing, on the Cerbo too
+#   gxtouch-pair --remove-password  blank CERBO_PASSWORD in /boot/gxtouch.txt
+#                                   (paired displays do not need it)
+#   gxtouch-pair --status           paired=<login name, empty if not paired>
+#                                   password_on_card=yes|no
+#
+# The pairing itself is gxtouch-bridge --pair/--unpair, run as the bridge's
+# user with the bridge's config. The login is kept in
+# /data/gxtouch/cerbo-pairing.conf, readable by that user only.
+set -eu
+
+STATE=/data/gxtouch
+PAIRING=$STATE/cerbo-pairing.conf
+CONF=/boot/gxtouch.txt
+BRIDGE_CONF=/run/gxtouch/bridge.conf
+
+die() { echo "gxtouch-pair: $*" >&2; exit 1; }
+
+# Qt logs to the journal under systemd; the messages belong on this
+# command's output.
+bridge() {
+	systemd-run --quiet --wait --pipe --collect --uid=gxbridge --gid=gxbridge \
+		-p UMask=0077 -p NoNewPrivileges=yes -p ProtectSystem=strict -p ReadWritePaths=$STATE \
+		-p ProtectHome=yes -p PrivateTmp=yes -p PrivateDevices=yes -E LANG=C.UTF-8 -E QT_FORCE_STDERR_LOGGING=1 \
+		/usr/bin/gxtouch-bridge --config /etc/gxtouch/gui-v2.version --config $BRIDGE_CONF "$@"
+}
+
+paired_as() {
+	[ -f "$PAIRING" ] && sed -n 's/^CERBO_MQTT_USER=//p' "$PAIRING" || true
+}
+
+password_on_card() {
+	grep -q '^[[:space:]]*CERBO_PASSWORD[[:space:]]*=[[:space:]]*[^[:space:]]' "$CONF" 2>/dev/null
+}
+
+[ "$(id -u)" = 0 ] || die "run as root"
+
+case ${1:-} in
+'')
+	serial=$(tr -d '\0' < /proc/device-tree/serial-number | sed 's/^0*//')
+	bridge --pair "${serial:-gxtouch}"
+	systemctl restart gxtouch-bridge
+	;;
+--forget)
+	if [ ! -f "$PAIRING" ]; then
+		echo "the display is not paired"
+		exit 0
+	fi
+	bridge --unpair
+	systemctl restart gxtouch-bridge
+	password_on_card || echo "gxtouch.txt has no CERBO_PASSWORD: the display cannot log in to the Cerbo" \
+		"until it is paired again or the password is put back" >&2
+	;;
+--remove-password)
+	[ -n "$(paired_as)" ] || die "pair the display first: without the password or a pairing it cannot log in"
+	if password_on_card; then
+		mount -o remount,rw /boot
+		trap 'mount -o remount,ro /boot' EXIT
+		sed -i 's/^\([[:space:]]*CERBO_PASSWORD[[:space:]]*=\).*/\1/' "$CONF"
+		sync
+	fi
+	# The copy gxtouch-config made at boot (the bridge uses the pairing);
+	# rewritten in place to keep its owner and mode.
+	if [ -f "$BRIDGE_CONF" ]; then
+		conf=$(sed 's/^CERBO_PASSWORD=.*/CERBO_PASSWORD=/' "$BRIDGE_CONF")
+		printf '%s\n' "$conf" > "$BRIDGE_CONF"
+	fi
+	echo "removed the Cerbo password from the SD card"
+	;;
+--status)
+	echo "paired=$(paired_as)"
+	if password_on_card; then echo "password_on_card=yes"; else echo "password_on_card=no"; fi
+	;;
+*)
+	die "usage: gxtouch-pair [--forget | --remove-password | --status]"
+	;;
+esac

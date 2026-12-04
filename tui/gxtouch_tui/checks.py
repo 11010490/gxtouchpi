@@ -192,6 +192,7 @@ PI_PROBE = "; echo @@; ".join([
     "journalctl -u gxtouch-fetch-update -n 40 -o cat --no-pager 2>/dev/null"
     " | grep -v -E '^(Starting|Finished|gxtouch-fetch-update)' | tail -n 1",
     "cat /proc/uptime",
+    "gxtouch-pair --status 2>/dev/null",
 ])
 
 
@@ -208,17 +209,27 @@ class PiState:
     fetch_timer: str = ""
     fetch_last: str = ""
     uptime: float = 0
+    pairing: dict = field(default_factory=dict)  # gxtouch-pair --status; empty: the build has no pairing
 
     @property
     def connected(self) -> bool:
         return bool(self.bridge.get("connected"))
+
+    @property
+    def paired_as(self) -> str:
+        """The display's own login on the Cerbo, empty when it uses the Cerbo's password."""
+        return self.pairing.get("paired", "")
+
+    @property
+    def password_on_card(self) -> bool:
+        return self.pairing.get("password_on_card") == "yes"
 
 
 def pi(host: str) -> PiState:
     r = ssh(host, PI_PROBE, timeout=25)
     if not r.ok and "@@" not in r.out:
         return PiState(host, False, ssh_problem(r.out))
-    parts = (r.out.split("@@\n") + [""] * 8)[:8]
+    parts = (r.out.split("@@\n") + [""] * 9)[:9]
     try:
         bridge = json.loads(parts[1]) if parts[1].strip() else {}
     except ValueError:
@@ -230,6 +241,7 @@ def pi(host: str) -> PiState:
     return PiState(
         host, True, status=kv(parts[0]), bridge=bridge, gui=kv(parts[2]), signers=parts[3].strip(),
         power=parts[4].strip(), fetch_timer=parts[5].strip(), fetch_last=parts[6].strip(), uptime=uptime,
+        pairing=kv(parts[8]),
     )
 
 

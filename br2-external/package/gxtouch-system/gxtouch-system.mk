@@ -28,6 +28,7 @@ define GXTOUCH_SYSTEM_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0755 $(@D)/gxtouch-slot-check $(TARGET_DIR)/usr/libexec/gxtouch/gxtouch-slot-check
 	$(INSTALL) -D -m 0755 $(@D)/gxtouch-rpiboot $(TARGET_DIR)/usr/sbin/gxtouch-rpiboot
 	$(INSTALL) -D -m 0755 $(@D)/gxtouch-update $(TARGET_DIR)/usr/sbin/gxtouch-update
+	$(INSTALL) -D -m 0755 $(@D)/gxtouch-pair $(TARGET_DIR)/usr/sbin/gxtouch-pair
 	$(INSTALL) -D -m 0755 $(@D)/gxtouch-status $(TARGET_DIR)/usr/bin/gxtouch-status
 	$(INSTALL) -D -m 0644 $(@D)/fw_env.config $(TARGET_DIR)/etc/fw_env.config
 	$(INSTALL) -D -m 0644 $(@D)/99-gxtouch.rules $(TARGET_DIR)/usr/lib/udev/rules.d/99-gxtouch.rules

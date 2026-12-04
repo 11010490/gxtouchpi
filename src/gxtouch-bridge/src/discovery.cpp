@@ -170,8 +170,8 @@ void CerboLocator::onDeviceFound(const CerboInfo &cerbo)
 		if (!paired.isEmpty() && !paired.contains(cerbo.portalId, Qt::CaseInsensitive)) {
 			if (!m_ignored.contains(cerbo.portalId)) {
 				m_ignored.insert(cerbo.portalId);
-				qWarning().noquote() << QStringLiteral("ignoring GX device %1 at %2: not the paired Cerbo (%3) - delete %4 "
-					"to pair with another").arg(cerbo.portalId, cerbo.host, paired.join(QStringLiteral(", ")), m_pins->file());
+				qWarning().noquote() << QStringLiteral("ignoring GX device %1 at %2: not the Cerbo this display is tied "
+					"to (%3) - delete %4 to use another").arg(cerbo.portalId, cerbo.host, paired.join(QStringLiteral(", ")), m_pins->file());
 			}
 			return;
 		}

@@ -69,7 +69,8 @@ class FlashPage(Page):
         with Horizontal(classes="row"):
             yield Label("SSH key for logging in")
             yield Select([], id="ssh_key", prompt="No SSH key (Computer page)")
-        yield Checkbox("Reset the data partition (display settings, Cerbo pairing, SSH host keys)", id="full")
+        yield Checkbox("Reset the data partition (display settings, the Cerbo it's tied to and its pairing, "
+                       "SSH host keys)", id="full")
         yield Static("USB mode", classes="heading")
         yield Markdown(USB_MODE)
         with Horizontal(classes="buttons"):

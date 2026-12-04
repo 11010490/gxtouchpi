@@ -99,6 +99,7 @@ public:
 	bool listen(quint16 port = 0) { return m_server.listen(QHostAddress::LocalHost, port); }
 	quint16 port() const { return m_server.serverPort(); }
 	void send(const Packet &packet) { m_socket->write(packet.serialize()); }
+	void close() { m_socket->disconnectFromHost(); }
 
 	quint8 connAckCode = 0;
 	int connections = 0;
@@ -240,6 +241,8 @@ private Q_SLOTS:
 	void withoutGxTouchSettingsGoToCerbo();
 	void clientWaitsUntilCerboAnswers();
 	void refusedLoginReachesClient();
+	void refusedLoginStaysInStatus();
+	void secondClientLeavingKeepsConnected();
 	void heartbeatsKeepSessionAlive();
 	void missingHeartbeatClosesSession();
 	void noWatchdogWithoutHeartbeat();
@@ -596,6 +599,54 @@ void TestSession::refusedLoginReachesClient()
 	QCOMPARE(connAckReturnCode(client.received.first()).value_or(0), quint8(5));
 }
 
+void TestSession::refusedLoginStaysInStatus()
+{
+	FakeCerbo cerbo;
+	cerbo.connAckCode = 5;
+	QVERIFY(cerbo.listen());
+	Config cfg = config(cerbo.port(), false);
+	cfg.username = QStringLiteral("token/gxtouchpi/abc123");
+	cfg.password = QStringLiteral("revoked");
+	Bridge bridge(cfg);
+	Client client(bridge.port());
+	client.sendConnect();
+	QTRY_VERIFY(client.gotConnAck());
+	// The Cerbo closes the connection after refusing it; the refusal is what
+	// the status keeps.
+	cerbo.close();
+	QTRY_VERIFY(client.closed);
+	QTest::qWait(400);
+	const QJsonObject status = readStatus(cfg);
+	QCOMPARE(status.value(QStringLiteral("connected")).toBool(true), false);
+	const QString error = status.value(QStringLiteral("error")).toString();
+	QVERIFY2(error.startsWith(QStringLiteral("login refused: the display's pairing was removed")), qPrintable(error));
+}
+
+void TestSession::secondClientLeavingKeepsConnected()
+{
+	FakeCerbo cerbo;
+	QVERIFY(cerbo.listen());
+	const Config cfg = config(cerbo.port(), false);
+	Bridge bridge(cfg);
+	Client gui(bridge.port());
+	connectClient(gui, cerbo);
+	QTRY_VERIFY(readStatus(cfg).value(QStringLiteral("connected")).toBool());
+
+	{
+		Client second(bridge.port());
+		second.sendConnect();
+		QTRY_VERIFY(second.gotConnAck());
+		QCOMPARE(cerbo.connections, 2);
+	}
+	// The bridge closed the second client's connection to the Cerbo.
+	QTRY_VERIFY(cerbo.closedByBridge);
+	QTest::qWait(400);
+	QVERIFY(!gui.closed);
+	const QJsonObject status = readStatus(cfg);
+	QCOMPARE(status.value(QStringLiteral("connected")).toBool(), true);
+	QCOMPARE(status.value(QStringLiteral("error")).toString(), QString());
+}
+
 Config TestSession::discoveryConfig()
 {
 	Config cfg = config(0, false);
@@ -669,8 +720,8 @@ void TestSession::locatorUsesOnlyPairedCerbo()
 	const QString other = QStringLiteral("c0619abfffff");
 
 	QTest::ignoreMessage(QtWarningMsg,
-		qPrintable(QStringLiteral("ignoring GX device %1 at 192.0.2.7: not the paired Cerbo (%2) - delete %3 "
-			"to pair with another").arg(other, portal, pins.file())));
+		qPrintable(QStringLiteral("ignoring GX device %1 at %2: not the Cerbo this display is tied to (%3) - delete %4 "
+			"to use another").arg(other, QStringLiteral("192.0.2.7"), portal, pins.file())));
 	announce(locator, other, QStringLiteral("192.0.2.7"));
 	QVERIFY(!locator.current());
 	// Warned about once, not on every search round.

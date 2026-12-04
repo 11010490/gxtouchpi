@@ -81,7 +81,7 @@ kernel configuration.
 | `victron-gxdisp-bl` | Victron's GPL backlight driver from Venus OS: `/sys/class/backlight/gxdisp-*` with brightness, `bl_power` and `auto_brightness` (adaptive brightness runs inside the display, driven by its light sensor). |
 | Qt patch | Venus OS's patch that makes Qt treat the FT5316's coordinates as screen coordinates, adapted to the Raspberry Pi kernel's device name (`2-0038 generic ft5x06 (79)`). If every tap lands in the top-left corner, it is not active: it matches touch devices whose name contains `generic ft5x06` (`cat /sys/class/input/input0/name`). |
 | `venus-gui-v2` | gui-v2 built from the commit the Venus OS release uses, installed in `/opt/victronenergy/gui-v2` as on a GX device and started with `--mqtt 127.0.0.1:1883`. Runs on the GPU (Mesa `vc4`, Qt eglfs on KMS). Two patches (`br2-external/patches/venus-gui-v2`): the Overview page's energy-flow animation only runs while something flows (idle, it made the Pi redraw the screen constantly, about 20% of a CPU core); and the screen blanker is set up in `Main.qml`, so the display also turns off while the Cerbo is unreachable. |
-| `gxtouch-bridge` | Local MQTT endpoint for gui-v2. Finds the Cerbo (UPnP/SSDP, or `venus.local`), connects with TLS and the security profile password, pins its certificate and relays everything. It answers for the two display settings the Cerbo cannot know about when the display is not attached to it (`Settings/Gui/Brightness`, `Settings/Gui/AutoBrightness`): they are stored on the Pi and applied to its backlight. It closes the connection when the Cerbo's heartbeat stops for 15 seconds, and sets the Pi's clock from it. |
+| `gxtouch-bridge` | Local MQTT endpoint for gui-v2. Finds the Cerbo (UPnP/SSDP, or `venus.local`), connects with TLS, pins its certificate and relays everything. It logs in with the security profile password, or once paired with the display's own token (`/data/gxtouch/cerbo-pairing.conf`; `gxtouch-pair` runs `gxtouch-bridge --pair`/`--unpair`, see `src/gxtouch-bridge/src/pairing.h`). It answers for the two display settings the Cerbo cannot know about when the display is not attached to it (`Settings/Gui/Brightness`, `Settings/Gui/AutoBrightness`): they are stored on the Pi and applied to its backlight. It closes the connection when the Cerbo's heartbeat stops for 15 seconds, and sets the Pi's clock from it. `/run/gxtouch-bridge/status.json` reports it connected while any local MQTT client's connection to the Cerbo is up. |
 | `gxtouch-config` | Applies `gxtouch.txt` at boot: hostname, Wi-Fi (`wpa_supplicant`, WPA2-PSK; the firmware's own handshake is disabled by `/usr/lib/modprobe.d/brcmfmac.conf`), static address, bridge settings, renderer, SSH keys. |
 | `gxtouch-gui-watchdog` | Restarts gui-v2 when it stops talking to the bridge for three minutes (frozen), but not while it waits for an unreachable Cerbo. systemd restarts it when it exits; the hardware watchdog restarts the Pi when the whole system hangs. |
 | `gxtouch-bootlog` | Saves the logs, supply voltage and temperature to the data partition for offline diagnosis. |
@@ -92,8 +92,8 @@ kernel configuration.
 
 The SD card has four partitions: `boot` (firmware, device tree, U-Boot,
 `gxtouch.txt`), system slots `A` and `B` (read-only system with its kernel)
-and `data` (`/data`: display settings, the Cerbo's TLS pin, SSH host keys,
-logs).
+and `data` (`/data`: display settings, the Cerbo's TLS pins and the display's
+pairing login, SSH host keys, logs).
 
 The serial console is on GPIO 14/15 at 115200 baud (kernel and systemd
 messages; no login).

@@ -17,7 +17,7 @@ from textual.widgets import Button, Input, RichLog, Select
 import gxtouch_tui.core as core
 import gxtouch_tui.pages.flash as flash_page
 from gxtouch_tui.app import GxTouchApp
-from gxtouch_tui.checks import BuildState
+from gxtouch_tui.checks import BuildState, PiState
 from gxtouch_tui.widgets import CommandPanel, ConfirmScreen
 
 
@@ -159,6 +159,31 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(app.busy)
             log = "\n".join(str(line.text) for line in panel.query_one(RichLog).lines)
             self.assertIn("Long job: failed", log)
+
+    async def test_pairing_offers_only_what_fits_the_display(self) -> None:
+        app = OfflineApp()
+        async with app.run_test(size=(150, 50)) as pilot:
+            app.action_show("cerbo")
+            await pilot.pause()
+            page = app.query_one("#cerbo")
+
+            async def offered(pairing: dict) -> set[str]:
+                app.state.pi = PiState("gxtouch.local", True, pairing=pairing)
+                app.update_views()
+                await pilot.pause()
+                return {b.id for b in page.query(Button) if b.display} & {"pair", "remove-password", "unpair"}
+
+            token = "token/gxtouchpi/1a2b3c4d"
+            self.assertEqual(await offered({}), set(), "a build without gxtouch-pair offered pairing")
+            self.assertEqual(await offered({"paired": "", "password_on_card": "yes"}), {"pair"})
+            self.assertEqual(await offered({"paired": token, "password_on_card": "yes"}), {"remove-password", "unpair"})
+            self.assertEqual(await offered({"paired": token, "password_on_card": "no"}), {"unpair"})
+
+            # Without a password on the card, forgetting the pairing locks the display out: it says so.
+            page.query_one("#unpair", Button).press()
+            await pilot.pause()
+            self.assertIsInstance(app.screen, ConfirmScreen)
+            self.assertIn("won't connect", app.screen.question)
 
 
 if __name__ == "__main__":

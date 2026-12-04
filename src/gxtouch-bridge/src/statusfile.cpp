@@ -45,11 +45,32 @@ void StatusFile::setCerbo(const CerboInfo &cerbo)
 		setVenusVersion(cerbo.venusVersion);
 }
 
-void StatusFile::setConnection(bool connected, const QString &endpoint, const QString &error)
+void StatusFile::setConnection(quint64 session, bool connected, const QString &endpoint, const QString &error)
 {
+	if (connected)
+		m_connected.insert(session, endpoint);
+	else
+		m_connected.remove(session);
+	if (!endpoint.isEmpty())
+		m_lastEndpoint = endpoint;
+	m_lastError = error;
+	updateConnection();
+}
+
+void StatusFile::sessionEnded(quint64 session)
+{
+	m_connected.remove(session);
+	m_waiting.remove(session);
+	updateConnection();
+}
+
+void StatusFile::updateConnection()
+{
+	const bool connected = !m_connected.isEmpty();
 	set(QStringLiteral("connected"), connected);
-	set(QStringLiteral("endpoint"), endpoint);
-	set(QStringLiteral("error"), error);
+	set(QStringLiteral("endpoint"), connected ? *m_connected.cbegin() : m_lastEndpoint);
+	set(QStringLiteral("error"), connected ? QString() : m_lastError);
+	set(QStringLiteral("waitingForCerbo"), !m_waiting.isEmpty());
 }
 
 void StatusFile::setVenusVersion(const QString &version)
@@ -63,9 +84,13 @@ void StatusFile::setVenusVersion(const QString &version)
 	}
 }
 
-void StatusFile::setWaitingForCerbo(bool waiting)
+void StatusFile::setWaitingForCerbo(quint64 session, bool waiting)
 {
-	set(QStringLiteral("waitingForCerbo"), waiting);
+	if (waiting)
+		m_waiting.insert(session);
+	else
+		m_waiting.remove(session);
+	updateConnection();
 }
 
 void StatusFile::guiActive()

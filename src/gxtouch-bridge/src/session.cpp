@@ -36,7 +36,7 @@ std::optional<VenusTopic> splitVenusTopic(QStringView topic)
 	return VenusTopic { action, topic.mid(2, slash - 2), topic.mid(slash + 1) };
 }
 
-QString connAckReason(quint8 code)
+QString connAckReason(quint8 code, bool paired)
 {
 	switch (code) {
 	case 1: return QStringLiteral("unacceptable protocol version");
@@ -44,6 +44,9 @@ QString connAckReason(quint8 code)
 	case 3: return QStringLiteral("server unavailable");
 	case 4:
 	case 5:
+		if (paired)
+			return QStringLiteral("login refused: the display's pairing was removed on the Cerbo. "
+				"Pair again with gxtouch-pair, or forget the pairing (gxtouch-pair --forget)");
 		return QStringLiteral("login refused: check CERBO_PASSWORD in gxtouch.txt and that "
 			"Settings > Integrations > MQTT Access is On");
 	default: return QStringLiteral("refused with code %1").arg(code);
@@ -163,7 +166,7 @@ void ProxySession::handleConnect(const mqtt::Packet &packet)
 	}
 	m_connectPacket = mqtt::makeConnect(*connectPacket).serialize();
 	m_state = State::ConnectingUpstream;
-	m_status->setWaitingForCerbo(true);
+	m_status->setWaitingForCerbo(m_id, true);
 	connectUpstream();
 }
 
@@ -210,7 +213,7 @@ void ProxySession::onUpstreamFailed(const QString &reason)
 	++m_failures;
 	if (m_failures == 1 || m_failures % 20 == 0)
 		qWarning().noquote() << "cannot reach the Cerbo GX:" << reason;
-	m_status->setConnection(false, QString(), reason);
+	m_status->setConnection(m_id, false, QString(), reason);
 	// The Cerbo may have a new address (DHCP); look for it again now and then.
 	if (m_failures % 3 == 0)
 		m_locator->rediscover();
@@ -255,16 +258,17 @@ void ProxySession::onUpstreamData()
 		}
 		sendToClient(*packet);
 		m_state = State::Relaying;
-		m_status->setWaitingForCerbo(false);
+		m_status->setWaitingForCerbo(m_id, false);
 		if (*code == 0) {
 			qInfo().noquote() << "session" << m_id << "connected to the Cerbo GX at" << m_endpoint;
 			m_failures = 0;
-			m_status->setConnection(true, m_endpoint, QString());
+			m_loggedIn = true;
+			m_status->setConnection(m_id, true, m_endpoint, QString());
 		} else {
 			// gui-v2 shows the refusal; the Cerbo closes the connection.
-			const QString reason = connAckReason(*code);
+			const QString reason = connAckReason(*code, m_config.username.startsWith(u"token/"));
 			qWarning().noquote() << "the Cerbo GX at" << m_endpoint << "refused the connection:" << reason;
-			m_status->setConnection(false, m_endpoint, reason);
+			m_status->setConnection(m_id, false, m_endpoint, reason);
 		}
 	}
 	if (m_upstreamReader.hasError())
@@ -426,12 +430,10 @@ void ProxySession::finish(const QString &reason)
 {
 	if (m_state == State::Finished)
 		return;
-	const bool wasRelaying = m_state == State::Relaying;
 	m_state = State::Finished;
 	if (!reason.isEmpty())
 		qInfo().noquote() << "session" << m_id << "closed:" << reason;
 	m_retryTimer.stop();
-	m_status->setWaitingForCerbo(false);
 	m_heartbeatTimer.stop();
 	if (m_connector) {
 		m_connector->deleteLater();
@@ -444,7 +446,8 @@ void ProxySession::finish(const QString &reason)
 		socket->flush();
 		socket->disconnectFromHost();
 	}
-	if (wasRelaying)
-		m_status->setConnection(false, m_endpoint, reason);
+	if (m_loggedIn)
+		m_status->setConnection(m_id, false, m_endpoint, reason);
+	m_status->sessionEnded(m_id);
 	Q_EMIT finished();
 }

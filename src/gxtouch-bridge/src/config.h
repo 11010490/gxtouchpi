@@ -11,10 +11,13 @@ struct Config {
 	// Cerbo GX; an empty host means "discover with SSDP".
 	QString cerboHost;
 	QString portalId;
+	// The login: the security profile password (CERBO_PASSWORD, user
+	// "gxtouch"), or the display's own after pairing (cerbo-pairing.conf).
 	QString username = QStringLiteral("gxtouch");
 	QString password;
 	Tls tls = Tls::Auto;
 	quint16 port = 0;	// 0: 8883 for TLS, 1883 for plain MQTT
+	quint16 webPort = 443;	// the Cerbo's web server, for pairing
 
 	// Where gui-v2 connects.
 	QHostAddress listenAddress = QHostAddress(QHostAddress::LocalHost);

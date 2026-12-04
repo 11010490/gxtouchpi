@@ -1,7 +1,8 @@
 // One gui-v2 MQTT connection, relayed to the Cerbo GX.
 //
 // Packets are passed through unchanged, except:
-//  - CONNECT gets the security profile password from gxtouch.txt;
+//  - CONNECT gets the login from gxtouch.txt, or the display's own one once
+//    it is paired with the Cerbo (see pairing.h);
 //  - W/ and R/ requests for the GX Touch display settings are answered here,
 //    and the Cerbo's N/ values for them are replaced by the local ones (see
 //    DisplaySettings);
@@ -106,6 +107,7 @@ private:
 	QString m_portalId;
 	QString m_endpoint;
 	int m_failures = 0;
+	bool m_loggedIn = false;	// the Cerbo accepted the login
 	QTimer m_retryTimer;
 	QTimer m_heartbeatTimer;	// runs once a heartbeat was relayed
 };

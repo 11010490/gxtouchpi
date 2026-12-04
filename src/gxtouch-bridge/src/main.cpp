@@ -4,6 +4,7 @@
 #include "config.h"
 #include "discovery.h"
 #include "displaysettings.h"
+#include "pairing.h"
 #include "session.h"
 #include "statusfile.h"
 #include "upstream.h"
@@ -11,6 +12,7 @@
 #include <QCommandLineParser>
 #include <QCoreApplication>
 #include <QDebug>
+#include <QFile>
 #include <QTcpServer>
 
 int main(int argc, char *argv[])
@@ -33,7 +35,12 @@ int main(int argc, char *argv[])
 		QStringLiteral("Backlight class directory (default /sys/class/backlight)."), QStringLiteral("dir"));
 	const QCommandLineOption statusOption(QStringLiteral("status-file"),
 		QStringLiteral("Status JSON file (default /run/gxtouch/status.json)."), QStringLiteral("file"));
-	parser.addOptions({ configOption, listenOption, stateOption, backlightOption, statusOption });
+	const QCommandLineOption pairOption(QStringLiteral("pair"),
+		QStringLiteral("Pair the display with the Cerbo GX under this device ID (letters and digits), then exit."),
+		QStringLiteral("device-id"));
+	const QCommandLineOption unpairOption(QStringLiteral("unpair"),
+		QStringLiteral("Remove the display's pairing on the Cerbo GX and on the display, then exit."));
+	parser.addOptions({ configOption, listenOption, stateOption, backlightOption, statusOption, pairOption, unpairOption });
 	parser.process(app);
 
 	Config config;
@@ -61,6 +68,36 @@ int main(int argc, char *argv[])
 		config.backlightClassDir = parser.value(backlightOption);
 	if (parser.isSet(statusOption))
 		config.statusFile = parser.value(statusOption);
+	// Pairing works with the login from gxtouch.txt (see Pairing::managementLogin()).
+	if (parser.isSet(pairOption) || parser.isSet(unpairOption)) {
+		PinStore pins(config.stateDir + QStringLiteral("/cerbo-tls.json"));
+		PinStore webPins(config.stateDir + QStringLiteral("/cerbo-web-tls.json"));
+		CerboLocator locator(config, &pins);
+		Pairing pairing(config, &locator, &pins, &webPins);
+		QObject::connect(&pairing, &Pairing::finished, &app, [&](bool ok, const QString &message) {
+			if (ok)
+				qInfo().noquote() << message;
+			else
+				qCritical().noquote() << message;
+			app.exit(ok ? 0 : 1);
+		});
+		QMetaObject::invokeMethod(&pairing, [&] {
+			if (parser.isSet(pairOption))
+				pairing.pair(parser.value(pairOption));
+			else
+				pairing.unpair();
+		}, Qt::QueuedConnection);
+		return app.exec();
+	}
+
+	// The display's own login, once paired, replaces the one in gxtouch.txt.
+	if (const QString pairing = Pairing::file(config); QFile::exists(pairing)) {
+		QString error;
+		if (!config.loadFile(pairing, &error)) {
+			qCritical().noquote() << error;
+			return 1;
+		}
+	}
 
 	DisplaySettings display(config.backlightClassDir, config.stateDir + QStringLiteral("/display.json"));
 	PinStore pins(config.stateDir + QStringLiteral("/cerbo-tls.json"));
@@ -89,6 +126,8 @@ int main(int argc, char *argv[])
 
 	qInfo().noquote() << "listening on" << QStringLiteral("%1:%2").arg(config.listenAddress.toString()).arg(server.serverPort())
 		<< "- Cerbo GX" << (config.cerboHost.isEmpty() ? QStringLiteral("auto-discovered") : config.cerboHost)
-		<< "- gui-v2 built for Venus OS" << (config.expectedVenus.isEmpty() ? QStringLiteral("?") : config.expectedVenus);
+		<< "- gui-v2 built for Venus OS" << (config.expectedVenus.isEmpty() ? QStringLiteral("?") : config.expectedVenus)
+		<< (config.username.startsWith(u"token/") ? QStringLiteral("- logging in as paired device %1").arg(config.username)
+												 : QString());
 	return app.exec();
 }

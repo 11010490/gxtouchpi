@@ -164,6 +164,10 @@ On the Cerbo's screen, or its Remote Console in VRM:
 4. Note the Venus OS version (**Settings → General → Firmware**) and the VRM
    portal ID (**Settings → VRM**).
 
+With Venus OS 3.80 or later the display can later get a login of its own, so
+the password doesn't have to stay on its SD card: see
+[Pairing instead of the password](#pairing-instead-of-the-password).
+
 ### 2. Choose the Venus OS version
 
 The display should run the same gui-v2 as the Cerbo, and the build is made
@@ -312,9 +316,9 @@ start.
 | `WIFI_SSID`, `WIFI_PASSWORD`, `WIFI_COUNTRY` | Wi-Fi (2.4 GHz, WPA2 or open). `WIFI_COUNTRY` is the two-letter country code, e.g. AU. Leave all three empty with a USB Ethernet adapter. |
 | `IP_ADDRESS`, `GATEWAY`, `DNS` | A fixed address, e.g. `IP_ADDRESS=192.168.1.50/24`; empty: the router assigns one. With an Ethernet cable straight from the USB Ethernet adapter to the Cerbo and no router, leave them empty: both pick automatic (link-local) addresses. |
 | `CERBO_HOST` | Empty: find the Cerbo on the network by itself. Otherwise its address or name. |
-| `CERBO_PORTAL_ID` | The Cerbo's VRM portal ID. Empty: pair with the first Cerbo found and stay with it. |
-| `CERBO_PASSWORD` | The Cerbo's security profile password; empty for "Unsecured". |
-| `CERBO_MQTT_TLS` | `on` (recommended): always encrypted. `auto` (default): encrypted, or unencrypted only if the Cerbo offers nothing else and no Cerbo has been paired yet. `off`: never encrypted. |
+| `CERBO_PORTAL_ID` | The Cerbo's VRM portal ID. Empty: use the first Cerbo found, and stay tied to it. |
+| `CERBO_PASSWORD` | The Cerbo's security profile password. Empty for "Unsecured", or once the display is [paired](#pairing-instead-of-the-password). |
+| `CERBO_MQTT_TLS` | `on` (recommended): always encrypted. `auto` (default): encrypted, or unencrypted only if the Cerbo offers nothing else and the display has never had an encrypted connection to a Cerbo. `off`: never encrypted. |
 | `GUI_RENDERER` | `gpu` (default) or `software`. Software rendering leaves out some of gui-v2's effects; use it only to diagnose. |
 | `HOSTNAME` | The display's network name, reachable as `<name>.local` (default `gxtouch`). |
 
@@ -330,7 +334,7 @@ All `flash.sh` options:
 | `--set KEY=VALUE` | set a setting (repeatable) |
 | `--settings FILE` | `KEY=VALUE` lines to set, like `--set`, keeping passwords off the command line |
 | `--authorized-keys FILE` | allow SSH logins with these public keys |
-| `--full` | also reset the display's own data (display settings, Cerbo pairing, SSH host keys). The display then has a new SSH identity: run `ssh-keygen -R gxtouch.local` once (the manager's Display page offers it) |
+| `--full` | also reset the display's own data (display settings, the Cerbo it is tied to and its [pairing](#pairing-instead-of-the-password), SSH host keys). The display then has a new SSH identity: run `ssh-keygen -R gxtouch.local` once (the manager's Display page offers it) |
 | `--config` | only change settings; does not write the image |
 | `--restore` | make the card start normally again after `gxtouch-rpiboot`, without writing |
 | `--device /dev/sdX` | the Pi is already in USB mode as this disk |
@@ -540,8 +544,9 @@ last update that went back). To read them:
 | `gui-v2 ... is from vX` warning in the bridge log | The Cerbo runs another Venus OS release: [follow it](#when-the-cerbo-gets-a-new-venus-os-release). |
 | `make update`: "did not work on the Pi; it went back" | The new system did not get connected to the Cerbo with SSH working. Its log is `/data/log/failed-update.log` on the display. The previous system runs as before. |
 | Bridge cannot log in | `CERBO_PASSWORD` does not match the Cerbo's security profile, or MQTT Access is off on the Cerbo. |
-| `ignoring GX device ...: not the paired Cerbo` | The display is paired with another Cerbo. If this one replaced it, [pair again](#security). |
-| `TLS certificate changed` | The Cerbo was reset or replaced, or something else answers at its address. If it is your Cerbo, [pair again](#security). |
+| `login refused: the display's pairing was removed` | Someone pressed Unpair for the display on the Cerbo, or the Cerbo was reset. [Pair again](#pairing-instead-of-the-password), or forget the pairing to go back to the password. |
+| `ignoring GX device ...: not the Cerbo this display is tied to` | The display is tied to another Cerbo. If this one replaced it, [switch Cerbos](#switching-cerbos). |
+| `TLS certificate changed` | The Cerbo was reset or replaced, or something else answers at its address. If it is your Cerbo, [switch Cerbos](#switching-cerbos). |
 | Faint stripes in one area while running | Check the GX Touch on the Cerbo itself: on one GX Touch 70 the same stripes showed there, so they came from the panel, not the Pi. |
 
 ## Differences from a GX Touch on the Cerbo
@@ -563,8 +568,8 @@ last update that went back). To read them:
 - GUI add-ons installed on the Cerbo (`/data/apps`) are not on the display.
 - The display takes its time from the Cerbo once connected. Until then, for
   about the first 20 seconds after power-on, its log shows the build's date.
-- The display pairs with the Cerbo on the first connection and then only talks
-  to that Cerbo (see [Security](#security)).
+- The display ties itself to the Cerbo on the first connection and then only
+  talks to that Cerbo (see [Security](#security)).
 
 ## Security
 
@@ -573,18 +578,65 @@ last update that went back). To read them:
 | Network | A firewall drops every incoming connection except replies to the display's own, the network's address and name services, and SSH from the local network. It uses the internet only to fetch updates (HTTPS to GitHub). |
 | SSH | Only with the keys given when flashing; no passwords. Network updates also go over SSH, so only those keys can install a new system. |
 | Updates | Two ways in: over SSH from the computer (`make update`), or fetched by the display itself. A fetched update is installed only if a YubiKey key built into the display signed it (with a fingerprint), and only if it is newer, so neither GitHub nor someone with the GitHub login can give the display other or older software. A display built unchanged trusts the project author's key: see [step 3](#3-decide-who-may-update-the-display). |
-| Cerbo connection | Encrypted (TLS). On the first connection the display remembers the Cerbo's certificate (it "pins" it), and from then on talks only to that Cerbo, encrypted: it never sends the password unencrypted, and another device posing as the Cerbo is refused. |
+| Cerbo connection | Encrypted (TLS). On the first connection the display remembers the Cerbo's certificate (it "pins" it), and from then on talks only to that Cerbo, encrypted: it never sends the password unencrypted, and another device posing as the Cerbo is refused. Pairing pins the certificate of the Cerbo's web server the same way. |
 | Programs | The parts that talk to the network and draw the screen run as their own unprivileged users in a sandbox, with a read-only system. |
 | System | Read-only system; the kernel contains only the drivers this board uses. |
 | Clock | The Pi has no clock chip and does not use internet time servers: it takes the time from the Cerbo. |
 | Vulnerabilities | A monthly GitHub workflow checks the system's components against the public vulnerability database and keeps one issue, **Monthly vulnerability report**, up to date. |
-| Secrets | The Wi-Fi and Cerbo passwords are in `gxtouch.txt` on the SD card. The Cerbo password gives full control of the power system (as the touch screen does), so mount the Pi where the card is not easy to take out. |
+| Secrets | The Wi-Fi password, and the Cerbo password or the display's own login, are on the SD card. Either Cerbo login gives full control of the power system (as the touch screen does), so mount the Pi where the card is not easy to take out. A paired display can be locked out on the Cerbo without changing the password: see below. |
 
-To pair with a different Cerbo (replaced, or reset to factory settings),
-forget the pairing and restart the connection, or flash with `--full`:
+### Pairing instead of the password
+
+With Venus OS 3.80 or later the display can have a login of its own on the
+Cerbo, instead of the Cerbo's security profile password. Pairing gives it one.
+Then:
+
+- the Cerbo password doesn't need to be on the SD card any more;
+- the Cerbo can accept only paired devices: **Settings → Integrations → MQTT
+  Access → Paired devices only**. The password then no longer works for MQTT;
+- a lost or stolen display can be locked out on the Cerbo, without changing
+  any password: **Settings → Integrations → MQTT Devices** lists it as
+  `token/gxtouchpi/<the Pi's serial number>`, and **Unpair** removes it.
+
+The display's own login still gives full control, as the password does.
+
+In the manager: Cerbo page, **Pair with the Cerbo**, then **Remove the Cerbo
+password from the SD card**. Or over SSH:
 
 ```sh
-ssh root@gxtouch.local 'rm /data/gxtouch/cerbo-tls.json && systemctl restart gxtouch-bridge'
+ssh root@gxtouch.local gxtouch-pair                    # pair
+ssh root@gxtouch.local gxtouch-pair --remove-password  # blank CERBO_PASSWORD on the card
+ssh root@gxtouch.local gxtouch-pair --forget           # undo the pairing
+```
+
+Pairing switches the Cerbo's pairing mode on for 2 minutes, using the
+display's current login. If the display can't log in (no password on the
+card, or MQTT Access is already "Paired devices only"), switch pairing mode on
+yourself within 2 minutes: **Settings → Integrations → MQTT Devices → Pairing
+mode**.
+
+Forgetting the pairing also removes the display's login on the Cerbo, but only
+while the Cerbo password is still on the card: the Cerbo doesn't let a paired
+device remove logins. Without it, press **Unpair** for the display on the
+Cerbo.
+
+The display keeps its login on its data partition. Updates and changing
+settings keep it; flashing with `--full` deletes it (pair again, and unpair
+the old entry on the Cerbo).
+
+Removing the password blanks it in `gxtouch.txt`, but old copies may still be
+readable in unused parts of the card. If the card could get into the wrong
+hands, also change the Cerbo's password. When you flash new settings later,
+leave the Cerbo password empty.
+
+### Switching Cerbos
+
+To use a different Cerbo (replaced, or reset to factory settings), make the
+display forget the old one and restart the connection, or flash with `--full`.
+Pair again afterwards if it was paired:
+
+```sh
+ssh root@gxtouch.local 'rm -f /data/gxtouch/cerbo-tls.json /data/gxtouch/cerbo-web-tls.json /data/gxtouch/cerbo-pairing.conf && systemctl restart gxtouch-bridge'
 ```
 
 ## Licences
