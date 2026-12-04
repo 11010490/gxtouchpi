@@ -234,9 +234,9 @@ display. Each run:
    gui-v2);
 3. updates the Pi over the network if the Pi is reachable and runs an older
    build;
-4. publishes the build for the Pi to fetch by itself
-   ([below](#updates-the-pi-fetches-by-itself)): you get a notification to
-   touch your YubiKey (once per build), or to plug it in.
+4. reminds you, once per build, to publish it for the Pi to fetch by itself
+   ([below](#updates-the-pi-fetches-by-itself)); signing needs you at the
+   YubiKey.
 
 So the display catches up with the Cerbo the next time the computer is on
 with the Pi in reach, or by itself within an hour of publishing. Until then
@@ -321,9 +321,9 @@ The computer builds the update and your YubiKey signs it:
 scripts/publish-update.sh     # touch the YubiKey's sensor when it blinks
 ```
 
-`auto-update.sh` does this after each new build; if you miss the touch, run
-the command above yourself. The published files hold no passwords or keys;
-those are only on the Pi's SD card.
+Signing needs you at the YubiKey: it refuses to sign from a background job,
+so `auto-update.sh` only reminds you. The published files hold no passwords
+or keys; those are only on the Pi's SD card.
 
 **Setting up the YubiKey, once.** It needs a PIN and your fingerprint
 (Yubico Authenticator → Passkeys). Plug it in, then:

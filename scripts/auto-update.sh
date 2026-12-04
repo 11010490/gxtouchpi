@@ -14,9 +14,8 @@
 #      retried until the sources change);
 #   3. updates the Pi when it is reachable and runs another build
 #      (update-pi.sh, with automatic rollback on the Pi);
-#   4. publishes the build for the Pi to fetch by itself when it is not in
-#      reach (publish-update.sh): asks you to touch the YubiKey, or to plug
-#      it in (once per build).
+#   4. reminds you, once per build, to publish it for the Pi to fetch by
+#      itself: scripts/publish-update.sh, which needs you at the YubiKey.
 # The Cerbo updates itself from the same release feed, usually the night a
 # release comes out; the display follows the next time this runs with the
 # Pi in reach, or within an hour of publishing.
@@ -143,25 +142,10 @@ case ${PIPESTATUS[0]} in
 *) notify "GX Touch display update failed" "$(tail -n 1 "$STATE/update.log")" ;;
 esac
 
-# 4. Publish it for the Pi to fetch by itself (signed with the YubiKey):
-# one signing attempt per build, so a missed touch does not ask again every
-# hour; while the YubiKey is not plugged in, it waits for it.
-if [ "$(cat "$STATE/published" 2> /dev/null)" != "$want" ] &&
-	[ "$(cat "$STATE/publish-tried" 2> /dev/null)" != "$want" ]; then
-	scripts/publish-update.sh 2>&1 | tee "$STATE/publish.log"
-	case ${PIPESTATUS[0]} in
-	0) echo "$want" > "$STATE/published" ;;
-	2)
-		if [ "$(cat "$STATE/publish-notified" 2> /dev/null)" != "$want" ]; then
-			notify "GX Touch update not published" "$(tail -n 1 "$STATE/publish.log")"
-			echo "$want" > "$STATE/publish-notified"
-		fi
-		;;
-	*)
-		echo "$want" > "$STATE/publish-tried"
-		notify "GX Touch update not published" \
-			"$(tail -n 1 "$STATE/publish.log") To publish it, run scripts/publish-update.sh"
-		;;
-	esac
+# 4. Signing needs you at the YubiKey (it refuses without a terminal): remind
+# once per build.
+if [ "$(cat "$STATE/publish-notified" 2> /dev/null)" != "$want" ]; then
+	notify "GX Touch build $want is ready" "To let the display fetch it, run scripts/publish-update.sh"
+	echo "$want" > "$STATE/publish-notified"
 fi
 exit 0
