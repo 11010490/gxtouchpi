@@ -2,3 +2,4 @@
 # "allowed signers" format): YubiKey keys, added by
 # scripts/publish-update.sh --new-key. With none, the Pi does not fetch
 # updates; scripts/update-pi.sh still works.
+gxtouch-update namespaces="gxtouch-update" sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIEPKlF5XBqe0T5NEsGIFfUYV5sy5FNQgWrL2aFTkK4UEAAAAEnNzaDpneHRvdWNoLXVwZGF0ZQ== 2026-12-04
