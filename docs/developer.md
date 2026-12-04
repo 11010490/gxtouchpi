@@ -60,6 +60,14 @@ GitHub issue) shows when a rebuild fixes known vulnerabilities;
 `make br-pkg-stats` makes the same list locally, in
 `build/output/pkg-stats.html`.
 
+Fixes the LTS release does not have yet are patches in
+`br2-external/patches/<package>/`, each naming its upstream commit and CVE.
+`br2-external/cve-status.mk` lists the CVEs the report should not show, with
+the reason for each: fixed by one of those patches, or in code that is not in
+the image (e.g. OpenSSH's `sshd`: the image only has `ssh-keygen` and
+`ssh-keyscan`). After a Buildroot update, delete the patches and entries the
+new release covers: a patch that no longer applies stops the build.
+
 `scripts/kernel-config.sh` regenerates the trimmed kernel configuration
 (`board/gxtouchpi/linux.config`) from Raspberry Pi's `bcm2709_defconfig`, the
 modules a running Pi uses (`board/gxtouchpi/kernel-modules.lsmod`) and

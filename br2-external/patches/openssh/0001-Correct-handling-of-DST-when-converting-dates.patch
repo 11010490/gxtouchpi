@@ -1,0 +1,19 @@
+upstream: Correct handling of DST when converting dates
+
+Let mktime() decide whether daylight saving time applies to a local date
+given to ssh-keygen (certificate validity), instead of assuming it does not.
+
+Upstream: https://github.com/openssh/openssh-portable/commit/aef20dfe30e6
+Fixes CVE-2026-106584 (fixed in OpenSSH 10.6). Backported to 9.9p2.
+
+diff -u a/misc.c b/misc.c
+--- a/misc.c
++++ b/misc.c
+@@ -2520,6 +2520,7 @@
+ 		if ((tt = timegm(&tm)) < 0)
+ 			return SSH_ERR_INVALID_FORMAT;
+ 	} else {
++		tm.tm_isdst = -1;	/* mktime decides DST */
+ 		if ((tt = mktime(&tm)) < 0)
+ 			return SSH_ERR_INVALID_FORMAT;
+ 	}

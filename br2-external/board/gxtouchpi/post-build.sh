@@ -26,6 +26,10 @@ mkdir -p "$TARGET_DIR/etc/gxtouch"
 # No password logins; SSH uses keys from /boot/authorized_keys.
 sed -i 's/^root:[^:]*:/root:*:/' "$TARGET_DIR/etc/shadow"
 
+# No containers: systemd-nspawn (installed with systemd, unused here) is
+# left out, so its bugs (e.g. CVE-2026-40226) are not on the display.
+rm -f "$TARGET_DIR/usr/bin/systemd-nspawn" "$TARGET_DIR/usr/lib/systemd/system/systemd-nspawn@.service"
+
 # Runs after depmod: an empty index means the drivers could not be read
 # (e.g. compressed modules without matching kmod support) and none would load.
 for dep in "$TARGET_DIR"/lib/modules/*/modules.dep; do
