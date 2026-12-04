@@ -167,8 +167,8 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
             await pilot.pause()
             page = app.query_one("#cerbo")
 
-            async def offered(pairing: dict) -> set[str]:
-                app.state.pi = PiState("gxtouch.local", True, pairing=pairing)
+            async def offered(pairing: dict, bridge: dict | None = None) -> set[str]:
+                app.state.pi = PiState("gxtouch.local", True, bridge=bridge or {}, pairing=pairing)
                 app.update_views()
                 await pilot.pause()
                 return {b.id for b in page.query(Button) if b.display} & {"pair", "remove-password", "unpair"}
@@ -178,6 +178,9 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await offered({"paired": "", "password_on_card": "yes"}), {"pair"})
             self.assertEqual(await offered({"paired": token, "password_on_card": "yes"}), {"remove-password", "unpair"})
             self.assertEqual(await offered({"paired": token, "password_on_card": "no"}), {"unpair"})
+            revoked = {"connected": False, "error": "login refused: the display's pairing was removed on the Cerbo."}
+            self.assertEqual(await offered({"paired": token, "password_on_card": "no"}, revoked), {"pair", "unpair"})
+            await offered({"paired": token, "password_on_card": "no"})
 
             # Without a password on the card, forgetting the pairing locks the display out: it says so.
             page.query_one("#unpair", Button).press()

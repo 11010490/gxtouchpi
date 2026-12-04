@@ -148,13 +148,17 @@ class CerboPage(Page):
         reachable = bool(p and p.reachable)
         can_pair = reachable and bool(p.pairing)
         paired = can_pair and bool(p.paired_as)
+        revoked = False
         if not reachable:
             rows = [Check("Login", UNKNOWN, "the display isn't reachable")]
         elif not can_pair:
             rows = [Check("Login", UNKNOWN, "this display's build can't pair yet",
                           "install a newer build (Display page)")]
         elif paired:
-            rows = [Check("Login", OK, f"its own: {p.paired_as}",
+            revoked = "pairing was removed" in p.bridge.get("error", "")
+            rows = [Check("Login", BAD, f"its own: {p.paired_as}, but the Cerbo no longer accepts it",
+                          "pair again below, or forget the pairing") if revoked else
+                    Check("Login", OK, f"its own: {p.paired_as}",
                           "the Cerbo lists it under Settings → Integrations → MQTT Devices")]
             rows.append(Check("Cerbo password on the SD card", WARN, "still there, not needed any more",
                               "remove it below") if p.password_on_card else
@@ -165,7 +169,8 @@ class CerboPage(Page):
             rows = [Check("Login", WARN, "no password and no pairing",
                           "fine if the Cerbo's security profile is \"Unsecured\"; otherwise pair below")]
         self.query_one("#login", CheckList).show(rows)
-        self.query_one("#pair", Button).display = can_pair and not paired
+        # Pairing again replaces a login the Cerbo no longer accepts.
+        self.query_one("#pair", Button).display = can_pair and (not paired or revoked)
         self.query_one("#remove-password", Button).display = paired and p.password_on_card
         self.query_one("#unpair", Button).display = paired
 

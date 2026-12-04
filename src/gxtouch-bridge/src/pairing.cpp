@@ -462,7 +462,11 @@ void Pairing::removeToken()
 	const auto [username, password] = managementLogin();
 	auto *login = new CerboLogin(m_config, m_cerbo, m_mqttPins, this);
 	login->confirmWith(QStringLiteral("platform/0/Tokens/Users"), [name = m_tokenName](const QJsonValue &value) {
-		const QJsonArray users = QJsonDocument::fromJson(value.toString().toUtf8()).array();
+		// Empty or null while venus-platform is not there: not a list without the token.
+		const QJsonDocument list = QJsonDocument::fromJson(value.toString().toUtf8());
+		if (!list.isArray())
+			return false;
+		const QJsonArray users = list.array();
 		return std::none_of(users.cbegin(), users.cend(), [&](const QJsonValue &user) {
 			return user.toObject().value(QStringLiteral("token_name")).toString() == name;
 		});
