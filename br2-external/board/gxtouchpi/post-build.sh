@@ -30,6 +30,29 @@ sed -i 's/^root:[^:]*:/root:*:/' "$TARGET_DIR/etc/shadow"
 # left out, so its bugs (e.g. CVE-2026-40226) are not on the display.
 rm -f "$TARGET_DIR/usr/bin/systemd-nspawn" "$TARGET_DIR/usr/lib/systemd/system/systemd-nspawn@.service"
 
+# br2-external/cve-status.mk rules out CVEs in code the image does not have;
+# the build fails if that code turns up, instead of the report silently
+# leaving out what then applies.
+absent() {
+	for path in "$@"; do
+		[ ! -e "$TARGET_DIR/$path" ] ||
+			{ echo "post-build: /$path is in the image, but cve-status.mk rules out CVEs because it is not: update both" >&2; exit 1; }
+	done
+}
+absent usr/sbin/sshd usr/bin/ssh-agent usr/bin/ssh-add usr/bin/sftp usr/libexec/sftp-server \
+	usr/bin/systemd-nspawn usr/qml/QtQuick/VectorImage
+for prog in ssh scp; do	# Dropbear's, not OpenSSH's
+	[ ! -e "$TARGET_DIR/usr/bin/$prog" ] || [ -L "$TARGET_DIR/usr/bin/$prog" ] ||
+		{ echo "post-build: /usr/bin/$prog is OpenSSH's, but cve-status.mk rules out its CVEs: update both" >&2; exit 1; }
+done
+[ -z "$(find "$TARGET_DIR/usr/lib" -name 'libQt6QuickVectorImage*' -print -quit)" ] ||
+	{ echo "post-build: Qt Quick VectorImage is in the image, but cve-status.mk rules out its CVEs: update both" >&2; exit 1; }
+for uboot_config in "$BUILD_DIR"/uboot-*/.config; do
+	[ -f "$uboot_config" ] || { echo "post-build: no U-Boot configuration in $BUILD_DIR to check" >&2; exit 1; }
+	! grep -q -E '^CONFIG_(PROT_TCP|CMD_NFS|FIT)=y' "$uboot_config" ||
+		{ echo "post-build: U-Boot has TCP, NFS or FIT ($uboot_config), but cve-status.mk rules out their CVEs: update both" >&2; exit 1; }
+done
+
 # Runs after depmod: an empty index means the drivers could not be read
 # (e.g. compressed modules without matching kmod support) and none would load.
 for dep in "$TARGET_DIR"/lib/modules/*/modules.dep; do
