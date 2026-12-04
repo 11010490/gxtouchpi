@@ -152,7 +152,7 @@ case ${1:-} in
 		store=/tmp/gxtouch-update
 		file=$store/$build.zst
 		mkdir -p "$store"
-		find "$store" -type f ! -name "$build.zst" -delete
+		for old in "$store"/*; do [ "$old" = "$file" ] || rm -f "$old"; done
 		downloaded() { [ -f "$file" ] && [ "$(sha256sum < "$file" | cut -d' ' -f1)" = "$zsha" ]; }
 		if ! downloaded; then
 			echo "Downloading build $build (Venus OS $venus)"
