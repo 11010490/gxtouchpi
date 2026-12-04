@@ -584,7 +584,7 @@ last update that went back). To read them:
 | Programs | The parts that talk to the network and draw the screen run as their own unprivileged users in a sandbox, with a read-only system. |
 | System | Read-only system; the bootloader has no network code, and the kernel contains only the drivers this board uses. |
 | Clock | The Pi has no clock chip and does not use internet time servers: it takes the time from the Cerbo. |
-| Vulnerabilities | A monthly GitHub workflow checks the system's components against the public vulnerability database and keeps one issue, **Monthly vulnerability report**, up to date. |
+| Vulnerabilities | A monthly GitHub workflow checks the system's components against the public vulnerability database, and whether a newer kernel is out, and keeps one issue, **Monthly vulnerability report**, up to date. |
 | Secrets | The Wi-Fi password, and the Cerbo password or the display's own login, are on the SD card. Either Cerbo login gives full control of the power system (as the touch screen does), so mount the Pi where the card is not easy to take out. A paired display can be locked out on the Cerbo without changing the password: see below. |
 
 ### Pairing instead of the password

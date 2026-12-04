@@ -58,7 +58,10 @@ the SD card and come with the image.
 The monthly vulnerability report (`.github/workflows/cve-report.yml`, one
 GitHub issue) shows when a rebuild fixes known vulnerabilities;
 `make br-pkg-stats` makes the same list locally, in
-`build/output/pkg-stats.html`.
+`build/output/pkg-stats.html`. It cannot check the kernel's CVEs, so it also
+says when Raspberry Pi's `rpi-6.12.y` branch has moved past the kernel in the
+defconfig, or when kernel.org no longer supports the series
+(`scripts/kernel-status.sh`, which also runs locally).
 
 Fixes the LTS release does not have yet are patches in
 `br2-external/patches/<package>/`, each naming its upstream commit and CVE.
