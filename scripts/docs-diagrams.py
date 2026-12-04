@@ -44,9 +44,11 @@ SCENES = {
         "screen in a black frame showing a simple energy dashboard made only of coloured tiles and "
         "icons (no text on the screen); behind it, drawn as a dashed cut-out, a tiny bare circuit board "
         "the size of a stick of chewing gum. Right half, 'Equipment enclosure': a metal cabinet with "
-        "batteries and a small blue controller box mounted on a DIN rail. Between them blue Wi-Fi arcs "
-        "via a home router on a shelf. Labels: 'GX Touch' at the screen, 'Raspberry Pi Zero 2 W' at the "
-        "circuit board, 'Cerbo GX' at the blue box, 'Wi-Fi' at the arcs.", "16:9"),
+        "batteries and a small blue controller box mounted on a DIN rail. In the middle a home router on "
+        "a shelf. The circuit board reaches the router in two alternative ways drawn side by side: blue "
+        "Wi-Fi arcs, and below them a dashed blue network cable. The router is joined to the blue box by "
+        "a thin blue line. Labels: 'GX Touch' at the screen, 'Raspberry Pi Zero 2 W' at the circuit "
+        "board, 'Cerbo GX' at the blue box, 'Wi-Fi or Ethernet' at the router.", "16:9"),
     "wiring": (
         "Top-down flat-lay of how the parts connect. In the centre a Raspberry Pi Zero 2 W (a small "
         "65 x 30 mm board) inside a black aluminium heatsink case. Along its bottom long edge, from left "

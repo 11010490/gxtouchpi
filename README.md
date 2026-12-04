@@ -2,10 +2,10 @@
 
 Turns a Raspberry Pi Zero 2 W and a Victron **GX Touch 50/70** into a remote
 screen for a **Cerbo GX**. The Pi sits behind the GX Touch in the house; the
-Cerbo stays in the equipment enclosure and is reached over Wi-Fi (or a USB
-Ethernet adapter).
+Cerbo stays in the equipment enclosure. The Pi reaches it over your home
+network, by **Wi-Fi** or by **Ethernet** (with a USB Ethernet adapter).
 
-![The GX Touch on a living-room wall with the Raspberry Pi Zero 2 W behind it (drawn beside it), a home router on a shelf, and the Cerbo GX in the equipment enclosure; the Pi talks to the Cerbo over Wi-Fi](docs/images/overview.webp)
+![The GX Touch on a living-room wall with the Raspberry Pi Zero 2 W behind it (drawn beside it); the Pi reaches the home router by Wi-Fi or an Ethernet cable, and the router reaches the Cerbo GX in the equipment enclosure](docs/images/overview.webp)
 
 The Pi runs Victron's own **gui-v2**, the same version as the Cerbo's Venus OS
 release, so the screen looks and behaves like a GX Touch plugged straight into
@@ -75,6 +75,11 @@ bottom edge, as in the picture. From the left:
    adapter. That plug only draws power for the screen; it carries no data.
    This is also the port for flashing.
 3. **PWR IN** (at the corner): the 5 V power supply.
+
+The picture shows Wi-Fi. **With Ethernet** instead, the USB Ethernet adapter
+goes into the **USB** port (through the OTG adapter, unless it has a micro-USB
+plug), and the GX Touch's USB plug goes into a separate 5 V USB charger; leave
+the Wi-Fi settings empty when flashing.
 
 ## Quick start: the GX Touch manager
 
@@ -376,7 +381,7 @@ The SD card holds two copies of the system, **A** and **B**. An update:
    itself and `make update` reports the failure. A system that hangs while
    starting is restarted by the hardware watchdog and counts as failed.
 
-It takes a few minutes, most of it sending about 100 MB over Wi-Fi. The
+It takes a few minutes, most of it sending about 100 MB over the network. The
 display's settings and pairing are kept.
 
 If the display is off or not connected to the Cerbo, `make update` stops with

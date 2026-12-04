@@ -8,7 +8,7 @@ Clean technical illustration for a hardware how-to guide, flat vector style with
 
 ## overview.webp (16:9)
 
-Wide scene in two halves. Left half, 'House': a living-room wall with a 7-inch landscape touch screen in a black frame showing a simple energy dashboard made only of coloured tiles and icons (no text on the screen); behind it, drawn as a dashed cut-out, a tiny bare circuit board the size of a stick of chewing gum. Right half, 'Equipment enclosure': a metal cabinet with batteries and a small blue controller box mounted on a DIN rail. Between them blue Wi-Fi arcs via a home router on a shelf. Labels: 'GX Touch' at the screen, 'Raspberry Pi Zero 2 W' at the circuit board, 'Cerbo GX' at the blue box, 'Wi-Fi' at the arcs.
+Wide scene in two halves. Left half, 'House': a living-room wall with a 7-inch landscape touch screen in a black frame showing a simple energy dashboard made only of coloured tiles and icons (no text on the screen); behind it, drawn as a dashed cut-out, a tiny bare circuit board the size of a stick of chewing gum. Right half, 'Equipment enclosure': a metal cabinet with batteries and a small blue controller box mounted on a DIN rail. In the middle a home router on a shelf. The circuit board reaches the router in two alternative ways drawn side by side: blue Wi-Fi arcs, and below them a dashed blue network cable. The router is joined to the blue box by a thin blue line. Labels: 'GX Touch' at the screen, 'Raspberry Pi Zero 2 W' at the circuit board, 'Cerbo GX' at the blue box, 'Wi-Fi or Ethernet' at the router.
 
 ## wiring.webp (16:9)
 
