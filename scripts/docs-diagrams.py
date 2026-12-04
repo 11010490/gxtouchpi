@@ -46,9 +46,11 @@ SCENES = {
         "the size of a stick of chewing gum. Right half, 'Equipment enclosure': a metal cabinet with "
         "batteries and a small blue controller box mounted on a DIN rail. In the middle a home router on "
         "a shelf. The circuit board reaches the router in two alternative ways drawn side by side: blue "
-        "Wi-Fi arcs, and below them a dashed blue network cable. The router is joined to the blue box by "
-        "a thin blue line. Labels: 'GX Touch' at the screen, 'Raspberry Pi Zero 2 W' at the circuit "
-        "board, 'Cerbo GX' at the blue box, 'Wi-Fi or Ethernet' at the router.", "16:9"),
+        "Wi-Fi arcs, and below them a dashed blue network cable that starts from a small USB Ethernet "
+        "adapter dongle plugged into the circuit board's micro-USB port (the board itself has no network "
+        "socket). The router is joined to the blue box by a thin blue line. Labels: 'GX Touch' at the "
+        "screen, 'Raspberry Pi Zero 2 W' at the circuit board, 'USB Ethernet adapter' at the dongle, "
+        "'Cerbo GX' at the blue box, 'Wi-Fi or Ethernet' at the router.", "16:9"),
     "wiring": (
         "Top-down flat-lay of how the parts connect. In the centre a Raspberry Pi Zero 2 W (a small "
         "65 x 30 mm board) inside a black aluminium heatsink case. Along its bottom long edge, from left "

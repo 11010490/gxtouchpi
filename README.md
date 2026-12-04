@@ -3,9 +3,10 @@
 Turns a Raspberry Pi Zero 2 W and a Victron **GX Touch 50/70** into a remote
 screen for a **Cerbo GX**. The Pi sits behind the GX Touch in the house; the
 Cerbo stays in the equipment enclosure. The Pi reaches it over your home
-network, by **Wi-Fi** or by **Ethernet** (with a USB Ethernet adapter).
+network, by **Wi-Fi** or by **Ethernet**; the Pi has no Ethernet socket, so
+Ethernet needs a USB Ethernet adapter.
 
-![The GX Touch on a living-room wall with the Raspberry Pi Zero 2 W behind it (drawn beside it); the Pi reaches the home router by Wi-Fi or an Ethernet cable, and the router reaches the Cerbo GX in the equipment enclosure](docs/images/overview.webp)
+![The GX Touch on a living-room wall with the Raspberry Pi Zero 2 W behind it (drawn beside it); the Pi reaches the home router by Wi-Fi, or by an Ethernet cable from a USB Ethernet adapter plugged into it, and the router reaches the Cerbo GX in the equipment enclosure](docs/images/overview.webp)
 
 The Pi runs Victron's own **gui-v2**, the same version as the Cerbo's Venus OS
 release, so the screen looks and behaves like a GX Touch plugged straight into
@@ -309,7 +310,7 @@ start.
 | Setting | |
 |---|---|
 | `WIFI_SSID`, `WIFI_PASSWORD`, `WIFI_COUNTRY` | Wi-Fi (2.4 GHz, WPA2 or open). `WIFI_COUNTRY` is the two-letter country code, e.g. AU. Leave all three empty with a USB Ethernet adapter. |
-| `IP_ADDRESS`, `GATEWAY`, `DNS` | A fixed address, e.g. `IP_ADDRESS=192.168.1.50/24`; empty: the router assigns one. With a direct Ethernet cable to the Cerbo and no router, leave them empty: both pick automatic (link-local) addresses. |
+| `IP_ADDRESS`, `GATEWAY`, `DNS` | A fixed address, e.g. `IP_ADDRESS=192.168.1.50/24`; empty: the router assigns one. With an Ethernet cable straight from the USB Ethernet adapter to the Cerbo and no router, leave them empty: both pick automatic (link-local) addresses. |
 | `CERBO_HOST` | Empty: find the Cerbo on the network by itself. Otherwise its address or name. |
 | `CERBO_PORTAL_ID` | The Cerbo's VRM portal ID. Empty: pair with the first Cerbo found and stay with it. |
 | `CERBO_PASSWORD` | The Cerbo's security profile password; empty for "Unsecured". |
