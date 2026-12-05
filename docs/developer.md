@@ -117,13 +117,26 @@ messages; no login).
 scripts in `scripts/`; steps that ask questions hand the terminal over
 (`App.suspend`). `tui/tests` runs without a display, Cerbo or network.
 
-## Diagrams
+## The documentation site
 
-The diagrams in `docs/images` are made by `scripts/docs-diagrams.py` with
+[11010490.github.io/gxtouchpi](https://11010490.github.io/gxtouchpi/), built
+with MkDocs Material (`mkdocs.yml`) and published by `.github/workflows/site.yml`
+on every push that changes it. `make site` builds it into `build/site` and fails
+on broken links; `make site-serve` previews it at http://127.0.0.1:8000.
+
+The guide pages are the README's `## ` sections: `website/hooks.py` splits it
+and rewrites its links, so the README stays the one copy (GitHub and the
+manager's Guide page show it too). A new `## ` section needs a page in that
+hook's `SECTIONS` and in `nav`. The home page, the manager tour and this page
+are in `docs/`.
+
+The illustrations in `docs/images` are made by `scripts/docs-diagrams.py` with
 Gemini's image model, reading the API key from
 `~/.config/sensy-cluster/imagegen.env`; the prompts are in
-`docs/images/prompts.md`. Generated labels can be wrong: check every label and
-connection before committing a new one.
+`docs/images/prompts.md`. Generated pictures differ every run and their labels
+can be wrong: look at each one before committing it. The manager screenshots
+(`docs/images/tui/`) come from `make site-screenshots`, a made-up demo setup;
+run it after changing the manager.
 
 ## Repository layout
 
@@ -133,6 +146,6 @@ connection before committing a new one.
 | `src/gxtouch-bridge/` | The MQTT bridge (C++/Qt), with unit tests (`make test`) |
 | `scripts/` | Build, flash, network updates (`update-pi.sh`, `publish-update.sh`, `auto-update.sh`), gui-v2 version sync, kernel configuration, bridge tests, vulnerability report, diagrams |
 | `gxtouch`, `tui/` | The GX Touch manager (Python, Textual) over those scripts |
-| `docs/` | This page and the README's diagrams |
-| `.github/workflows/` | Monthly vulnerability report |
+| `docs/`, `mkdocs.yml`, `website/` | The documentation site: its own pages, images and screenshots, and the tools that build it |
+| `.github/workflows/` | Monthly vulnerability report, the documentation site |
 | `docker/` | Build container (Debian 12) |

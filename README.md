@@ -30,6 +30,9 @@ the Cerbo:
 [Security](#security) · [Licences](#licences) ·
 [For developers](docs/developer.md)
 
+The same guide, with a tour of the manager, is on the website:
+**[11010490.github.io/gxtouchpi](https://11010490.github.io/gxtouchpi/)**.
+
 ## Parts list
 
 | Part | What to look for |
@@ -496,6 +499,8 @@ security problems.
 
 ## Troubleshooting
 
+![A magnifying glass over the display and the Raspberry Pi, beside a checklist with green ticks](docs/images/troubleshooting.webp)
+
 ### Status and logs
 
 Log in with SSH (only with the key given when flashing):
@@ -588,6 +593,8 @@ last update that went back). To read them:
 | Secrets | The Wi-Fi password, and the Cerbo password or the display's own login, are on the SD card. Either Cerbo login gives full control of the power system (as the touch screen does), so mount the Pi where the card is not easy to take out. A paired display can be locked out on the Cerbo without changing the password: see below. |
 
 ### Pairing instead of the password
+
+![The display and the Cerbo GX, with a key passing from the Cerbo to the display and a padlock](docs/images/pairing.webp)
 
 With Venus OS 3.80 or later the display can have a login of its own on the
 Cerbo, instead of the Cerbo's security profile password. Pairing gives it one.

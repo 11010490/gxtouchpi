@@ -1,0 +1,97 @@
+/* Colours of the illustrations (scripts/docs-diagrams.py): graphite, calm blue, amber, green. */
+:root {
+  --gx-graphite: #2b2f36;
+  --gx-blue: #2f6fde;
+  --gx-amber: #e39b2d;
+  --gx-green: #2fa86b;
+  --gx-paper: #f4f3f0;
+  --md-text-font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --md-code-font: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+}
+[data-md-color-primary="custom"] {
+  --md-primary-fg-color: var(--gx-graphite);
+  --md-primary-fg-color--light: #444a55;
+  --md-primary-fg-color--dark: #1d2026;
+  --md-primary-bg-color: #fff;
+}
+[data-md-color-accent="custom"] {
+  --md-accent-fg-color: var(--gx-blue);
+  --md-accent-fg-color--transparent: rgba(47, 111, 222, 0.1);
+}
+[data-md-color-scheme="default"] .md-typeset a { color: var(--gx-blue); }
+[data-md-color-scheme="slate"] { --md-default-bg-color: #17191d; }
+.md-header, .md-tabs { background-color: var(--gx-graphite); }
+
+/* Illustrations sit on their own light paper colour: round them off as cards. */
+[data-md-color-scheme="default"] .md-typeset a:not(.md-button) { color: var(--gx-blue); }
+.md-typeset .md-button { color: var(--gx-blue); border-color: var(--gx-blue); }
+.md-typeset .md-button--primary,
+.md-typeset .md-button--primary:hover { background-color: var(--gx-blue); border-color: var(--gx-blue); color: #fff; }
+.md-typeset .md-button:not(.md-button--primary):hover { background-color: var(--gx-blue); color: #fff; }
+[data-md-color-scheme="slate"] .md-typeset img[src$=".webp"] { box-shadow: 0 0 0 1px #2e323a; }
+
+/* Home page hero. */
+.gx-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: 2.5rem;
+  align-items: center;
+  margin: 1rem 0 3rem;
+}
+.gx-hero h1 {
+  font-size: 2.6rem;
+  font-weight: 700;
+  line-height: 1.15;
+  margin: 0 0 1rem;
+  color: var(--md-default-fg-color);
+}
+.gx-hero .gx-lead { font-size: 1.05rem; color: var(--md-default-fg-color--light); }
+.gx-hero img { width: 100%; box-shadow: 0 1.2rem 2.5rem -1.2rem rgba(0, 0, 0, 0.35); }
+.gx-hero .md-button { margin: 0.4rem 0.4rem 0 0; }
+@media (max-width: 60em) {
+  .gx-hero { grid-template-columns: 1fr; }
+  .gx-hero h1 { font-size: 2rem; }
+}
+
+/* Feature cards with their illustration on top. */
+.gx-features {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 1.2rem;
+  margin: 1.5rem 0 3rem;
+}
+.gx-feature {
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 0.8rem;
+  padding: 1rem 1.1rem 1.1rem;
+  background: var(--md-default-bg-color);
+  transition: box-shadow 0.15s, transform 0.15s;
+}
+.gx-feature:hover { box-shadow: 0 0.6rem 1.6rem -0.8rem rgba(0, 0, 0, 0.3); transform: translateY(-2px); }
+.gx-feature img { width: 100%; aspect-ratio: 1; object-fit: cover; margin-bottom: 0.6rem; }
+.gx-feature h3 { margin: 0.2rem 0 0.4rem; font-size: 1rem; }
+.gx-feature p { margin: 0; font-size: 0.8rem; color: var(--md-default-fg-color--light); }
+
+/* Numbered steps on the home page. */
+.gx-steps { counter-reset: step; list-style: none; padding-left: 0 !important; }
+.gx-steps > li { counter-increment: step; position: relative; padding-left: 2.6rem; margin-bottom: 1rem !important; }
+.gx-steps > li::before {
+  content: counter(step);
+  position: absolute; left: 0; top: -0.1rem;
+  width: 1.8rem; height: 1.8rem; border-radius: 50%;
+  background: var(--gx-blue); color: #fff; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+}
+
+/* Manager screenshots: Textual draws the window frame; add depth, and open full size on click. */
+.gx-terminal { margin: 1rem 0 1.6rem; filter: drop-shadow(0 0.8rem 1.2rem rgba(0, 0, 0, 0.3)); }
+.gx-terminal img { display: block; width: 100%; }
+.gx-terminal a { display: block; cursor: zoom-in; }
+
+/* Screenshot gallery on the home page: the top of each page, all the same shape. */
+.gx-gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 1.2rem; }
+.md-typeset .gx-gallery figure { margin: 0; min-width: 0; width: 100%; }
+.gx-gallery .gx-terminal { width: 100%; margin: 0 0 0.4rem; aspect-ratio: 16 / 10; overflow: hidden; border-radius: 0.5rem; }
+.gx-gallery .gx-terminal img { height: 100%; object-fit: cover; object-position: top left; }
+.gx-gallery .gx-terminal p { margin: 0; height: 100%; }
+.gx-gallery figcaption { font-size: 0.75rem; color: var(--md-default-fg-color--light); }

@@ -1,0 +1,98 @@
+# The documentation site: https://11010490.github.io/gxtouchpi/
+#   scripts/site.sh          build it into build/site (as the site workflow does)
+#   scripts/site.sh serve    preview it at http://127.0.0.1:8000, rebuilt on every change
+# The guide pages are README.md's sections (website/hooks.py); docs/ holds the rest.
+# Material for MkDocs gets fixes until May 2027; its successor, Zensical, reads this file.
+site_name: GX Touch remote display
+site_description: A Raspberry Pi Zero 2 W turns a Victron GX Touch into a remote screen for a Cerbo GX.
+site_url: https://11010490.github.io/gxtouchpi/
+repo_url: https://github.com/11010490/gxtouchpi
+repo_name: 11010490/gxtouchpi
+edit_uri: edit/main/docs/
+site_dir: build/site
+exclude_docs: images/prompts.md
+copyright: Not affiliated with Victron Energy. gui-v2 is Victron Energy's, under its own licence.
+
+hooks:
+  - website/hooks.py
+
+theme:
+  name: material
+  language: en
+  logo: images/logo.svg
+  favicon: images/logo.svg
+  icon:
+    repo: fontawesome/brands/github
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Light mode
+  font: false
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - navigation.indexes
+    - toc.follow
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.action.edit
+
+extra_css:
+  - stylesheets/extra.css
+
+markdown_extensions:
+  - abbr
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - footnotes
+  - toc:
+      permalink: true
+      slugify: !!python/object/apply:pymdownx.slugs.slugify
+        kwds:
+          case: lower
+  - pymdownx.details
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.keys
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+
+nav:
+  - Home: index.md
+  - Get started:
+      - What you need: start/parts.md
+      - Quick start with the manager: start/quick-start.md
+      - Step by step: start/step-by-step.md
+  - The manager: manager.md
+  - Settings: settings.md
+  - Updates: updates.md
+  - Security: security.md
+  - Troubleshooting: troubleshooting.md
+  - Reference:
+      - Differences from a GX Touch on the Cerbo: differences.md
+      - For developers: developer.md
+      - Licences: licences.md
