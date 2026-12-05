@@ -16,7 +16,15 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 DEFCONFIG=$ROOT/br2-external/configs/gxtouchpi_defconfig
 
 pinned=${1:-$(sed -n 's/^BR2_LINUX_KERNEL_CUSTOM_TARBALL_LOCATION=.*github,raspberrypi,linux,\([0-9a-f]\{40\}\)).*/\1/p' "$DEFCONFIG")}
+# Any exit but "current" marks the report as needing attention, so a check
+# that broke half-way (e.g. a GitHub API error) is not taken for "current".
+failed= finished=
+trap 'rc=$?; if [ "$rc" != 0 ]; then
+	[ -n "$finished$failed" ] || printf "\nThe kernel check stopped with an error (exit %s): run scripts/kernel-status.sh by hand.\n" "$rc"
+	echo "<!-- kernel-report: needs attention -->"
+fi' EXIT
 fail() {
+	failed=1
 	echo "### Kernel"
 	echo
 	echo "Could not check the kernel: $*."
@@ -68,5 +76,6 @@ else
 	echo
 	echo "(kernel.org's release list could not be read.)"
 fi
-[ "$status" = 0 ] || echo "<!-- kernel-report: needs attention -->"
+# The EXIT trap adds the needs-attention marker.
+finished=1
 exit "$status"
