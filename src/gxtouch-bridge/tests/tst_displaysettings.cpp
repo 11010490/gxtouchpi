@@ -176,12 +176,12 @@ void TestDisplaySettings::touchPolledSlowlyWhileDisplayOff()
 	settings.rescan();
 	QCOMPARE(readFile(poll), QByteArray("17"));
 	settings.rescan();
-	QCOMPARE(readFile(poll), QByteArray("100"));
+	QCOMPARE(readFile(poll), QByteArray("50"));
 
 	// A touch (the driver resets to 17) that did not wake the display: slow again.
 	writeFile(poll, "17\n");
 	settings.rescan();
-	QCOMPARE(readFile(poll), QByteArray("100"));
+	QCOMPARE(readFile(poll), QByteArray("50"));
 
 	// Woken: full speed at the next scan.
 	writeFile(device + QStringLiteral("/bl_power"), "0\n");

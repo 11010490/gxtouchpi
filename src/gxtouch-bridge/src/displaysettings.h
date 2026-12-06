@@ -49,7 +49,9 @@ public:
 	void rescan();
 
 	static constexpr int touchPollAwakeMs = 17;
-	static constexpr int touchPollAsleepMs = 100;
+	// The controller reports a finger only while it is on the glass: slower
+	// than this and a quick tap on the sleeping display could be missed.
+	static constexpr int touchPollAsleepMs = 50;
 
 Q_SIGNALS:
 	// A value, its limits or the availability changed.
