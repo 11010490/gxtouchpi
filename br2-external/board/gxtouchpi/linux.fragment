@@ -8,6 +8,11 @@ CONFIG_BACKLIGHT_CLASS_DEVICE=y
 CONFIG_WATCHDOG=y
 CONFIG_BCM2835_WDT=y
 
+# CPU speed follows the scheduler's load: no sampling timer waking the CPU
+# (ondemand's: about 35 interrupts a second at idle).
+CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y
+# CONFIG_CPU_FREQ_DEFAULT_GOV_ONDEMAND is not set
+
 # Built-in in bcm2709_defconfig but unused here, reachable from the USB port
 # or the network (scripts/kernel-config.sh trims the modules).
 # CONFIG_USB_STORAGE is not set

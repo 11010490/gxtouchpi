@@ -1,0 +1,108 @@
+From: gxtouchpi
+Subject: [PATCH] Input: edt-ft5x06 - adjustable polling interval
+
+Without an IRQ line the driver polls the controller every 17 ms, also
+while the display is off. The GX Touch on a Raspberry Pi has no IRQ
+line: 60 timer wake-ups and I2C transfers a second for a screen that
+is off most of the time.
+
+poll_interval_ms (17 to 1000) lets user space poll more slowly while
+the display is off. Any touch sets it back to 17 ms at once, so the
+touch that wakes the display does not leave it slow.
+---
+--- a/drivers/input/touchscreen/edt-ft5x06.c	2026-12-06 13:07:19.184755875 +1100
++++ b/drivers/input/touchscreen/edt-ft5x06.c	2026-12-06 13:07:49.883778584 +1100
+@@ -84,6 +84,7 @@
+ #define RESET_DELAY_MS			300	/* reset deassert to I2C */
+ #define FIRST_POLL_DELAY_MS		300	/* in addition to the above */
+ #define POLL_INTERVAL_MS		17	/* 17ms = 60fps */
++#define POLL_INTERVAL_MAX_MS		1000	/* slowest for poll_interval_ms */
+ 
+ enum edt_pmode {
+ 	EDT_PMODE_NOT_SUPPORTED,
+@@ -157,6 +158,10 @@
+ 
+ 	struct timer_list timer;
+ 	struct work_struct work_i2c_poll;
++	/* Polling without an IRQ: user space may slow it down (e.g. while the
++	 * display is off); a touch sets it back to POLL_INTERVAL_MS.
++	 */
++	unsigned int poll_interval_ms;
+ };
+ 
+ struct edt_i2c_chip_data {
+@@ -343,6 +348,11 @@
+ 			tsdata->init_td_status = 0;
+ 		}
+ 
++		/* A touch while polling slowly: back to full speed at once. */
++		if (!error && num_points && !tsdata->client->irq &&
++		    READ_ONCE(tsdata->poll_interval_ms) != POLL_INTERVAL_MS)
++			WRITE_ONCE(tsdata->poll_interval_ms, POLL_INTERVAL_MS);
++
+ 		if (!error && num_points)
+ 			error = regmap_bulk_read(tsdata->regmap,
+ 						 tsdata->tdata_offset,
+@@ -409,7 +419,8 @@
+ 	struct edt_ft5x06_ts_data *tsdata = from_timer(tsdata, t, timer);
+ 
+ 	schedule_work(&tsdata->work_i2c_poll);
+-	mod_timer(&tsdata->timer, jiffies + msecs_to_jiffies(POLL_INTERVAL_MS));
++	mod_timer(&tsdata->timer, jiffies +
++		  msecs_to_jiffies(READ_ONCE(tsdata->poll_interval_ms)));
+ }
+ 
+ static void edt_ft5x06_ts_work_i2c_poll(struct work_struct *work)
+@@ -640,6 +651,36 @@
+ 
+ static DEVICE_ATTR_RO(crc_errors);
+ 
++/* Polling interval in ms, without an IRQ line; any touch resets it. */
++static ssize_t poll_interval_ms_show(struct device *dev,
++				     struct device_attribute *attr, char *buf)
++{
++	struct i2c_client *client = to_i2c_client(dev);
++	struct edt_ft5x06_ts_data *tsdata = i2c_get_clientdata(client);
++
++	return sysfs_emit(buf, "%u\n", READ_ONCE(tsdata->poll_interval_ms));
++}
++
++static ssize_t poll_interval_ms_store(struct device *dev,
++				      struct device_attribute *attr,
++				      const char *buf, size_t count)
++{
++	struct i2c_client *client = to_i2c_client(dev);
++	struct edt_ft5x06_ts_data *tsdata = i2c_get_clientdata(client);
++	unsigned int ms;
++	int error;
++
++	error = kstrtouint(buf, 0, &ms);
++	if (error)
++		return error;
++	if (ms < POLL_INTERVAL_MS || ms > POLL_INTERVAL_MAX_MS)
++		return -EINVAL;
++	WRITE_ONCE(tsdata->poll_interval_ms, ms);
++	return count;
++}
++
++static DEVICE_ATTR_RW(poll_interval_ms);
++
+ static struct attribute *edt_ft5x06_attrs[] = {
+ 	&edt_ft5x06_attr_gain.dattr.attr,
+ 	&edt_ft5x06_attr_offset.dattr.attr,
+@@ -651,6 +692,7 @@
+ 	&dev_attr_fw_version.attr,
+ 	&dev_attr_header_errors.attr,
+ 	&dev_attr_crc_errors.attr,
++	&dev_attr_poll_interval_ms.attr,
+ 	NULL
+ };
+ ATTRIBUTE_GROUPS(edt_ft5x06);
+@@ -1427,6 +1469,7 @@
+ 		}
+ 	} else {
+ 		tsdata->init_td_status = -1; /* filter bogus initial data */
++		tsdata->poll_interval_ms = POLL_INTERVAL_MS;
+ 		INIT_WORK(&tsdata->work_i2c_poll,
+ 			  edt_ft5x06_ts_work_i2c_poll);
+ 		timer_setup(&tsdata->timer, edt_ft5x06_ts_irq_poll_timer, 0);

@@ -574,6 +574,7 @@ last update that went back). To read them:
   about the first 20 seconds after power-on, its log shows the build's date.
 - The display ties itself to the Cerbo on the first connection and then only
   talks to that Cerbo (see [Security](#security)).
+- The Pi's green LED goes off a few seconds after power-on, to save power.
 
 ## Security
 

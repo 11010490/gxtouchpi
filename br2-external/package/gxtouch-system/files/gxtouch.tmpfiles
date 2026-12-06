@@ -7,3 +7,6 @@ Z /data/gxtouch - gxbridge gxbridge -
 d /data/gxtouch-gui 0700 gxgui gxgui -
 d /data/apps 0755 gxgui gxgui -
 d /data/dropbear 0700 root root -
+# The green activity LED off: on all the time it only draws power.
+w /sys/class/leds/ACT/trigger - - - - none
+w /sys/class/leds/ACT/brightness - - - - 0

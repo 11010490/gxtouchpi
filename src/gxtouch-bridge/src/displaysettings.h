@@ -6,6 +6,11 @@
 // and writes changes to sysfs. Here the backlight is on the Pi, so the bridge
 // answers for these two settings itself, with the same JSON the Cerbo's
 // dbus-flashmq would send, and applies them to /sys/class/backlight/gxdisp-*.
+//
+// It also polls the touch controller slowly while the display is off
+// (gui-v2 blanks it through bl_power): the controller has no IRQ line on the
+// Pi, so the driver otherwise reads it every 17 ms. The driver goes back to
+// full speed by itself on a touch (br2-external/patches/linux).
 #pragma once
 
 #include <QObject>
@@ -39,14 +44,20 @@ public:
 	// Handles a W/ request payload ({"value": ...}).
 	void write(Setting setting, const QByteArray &payload);
 
-	// Looks for the backlight now; also runs every two seconds.
+	// Looks for the backlight and adjusts touch polling now; also runs every
+	// two seconds.
 	void rescan();
+
+	static constexpr int touchPollAwakeMs = 17;
+	static constexpr int touchPollAsleepMs = 100;
 
 Q_SIGNALS:
 	// A value, its limits or the availability changed.
 	void changed();
 
 private:
+	void findBacklight();
+	void updateTouchPolling();
 	void load();
 	void save() const;
 	void apply() const;
@@ -58,5 +69,6 @@ private:
 	bool m_hasAutoBrightness = false;
 	int m_brightness = -1;		// -1: not set yet, defaults to max
 	int m_autoBrightness = -1;	// -1: not set yet, defaults to on
+	bool m_displayWasOff = false;
 	QTimer m_scanTimer;
 };

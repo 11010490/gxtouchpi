@@ -51,6 +51,7 @@ private Q_SLOTS:
 	void writesAreClampedAppliedAndPersisted();
 	void displayWithoutLightSensor();
 	void attributesAddedAfterDeviceAppears();
+	void touchPolledSlowlyWhileDisplayOff();
 	void paths();
 };
 
@@ -153,6 +154,39 @@ void TestDisplaySettings::attributesAddedAfterDeviceAppears()
 	QCOMPARE(json(settings.payload(DisplaySettings::Setting::AutoBrightness)).value(QStringLiteral("max")).toInt(), 1);
 	QCOMPARE(json(settings.payload(DisplaySettings::Setting::Brightness)).value(QStringLiteral("value")).toInt(), 15);
 	QCOMPARE(readFile(device + QStringLiteral("/auto_brightness")), QByteArray("1"));
+}
+
+void TestDisplaySettings::touchPolledSlowlyWhileDisplayOff()
+{
+	// As in sysfs: the backlight's device link leads to its I2C client, next
+	// to the touch controller's.
+	QTemporaryDir dir;
+	const QString device = makeBacklight(dir, true);
+	const QString bus = dir.filePath(QStringLiteral("devices/i2c-2"));
+	QDir().mkpath(bus + QStringLiteral("/2-0051"));
+	QDir().mkpath(bus + QStringLiteral("/2-0038"));
+	const QString poll = bus + QStringLiteral("/2-0038/poll_interval_ms");
+	writeFile(poll, "17\n");
+	QVERIFY(QFile::link(bus + QStringLiteral("/2-0051"), device + QStringLiteral("/device")));
+	DisplaySettings settings(dir.filePath(QStringLiteral("class")), dir.filePath(QStringLiteral("state/display.json")));
+	QCOMPARE(readFile(poll), QByteArray("17"));
+
+	// Off for one scan could be the moment a touch wakes it: not yet.
+	writeFile(device + QStringLiteral("/bl_power"), "1\n");
+	settings.rescan();
+	QCOMPARE(readFile(poll), QByteArray("17"));
+	settings.rescan();
+	QCOMPARE(readFile(poll), QByteArray("100"));
+
+	// A touch (the driver resets to 17) that did not wake the display: slow again.
+	writeFile(poll, "17\n");
+	settings.rescan();
+	QCOMPARE(readFile(poll), QByteArray("100"));
+
+	// Woken: full speed at the next scan.
+	writeFile(device + QStringLiteral("/bl_power"), "0\n");
+	settings.rescan();
+	QCOMPARE(readFile(poll), QByteArray("17"));
 }
 
 void TestDisplaySettings::paths()

@@ -109,6 +109,12 @@ void DisplaySettings::write(Setting setting, const QByteArray &payload)
 
 void DisplaySettings::rescan()
 {
+	findBacklight();
+	updateTouchPolling();
+}
+
+void DisplaySettings::findBacklight()
+{
 	QString found;
 	const QDir dir(m_classDir);
 	const QStringList entries = dir.entryList({ QStringLiteral("gxdisp-*") },
@@ -143,6 +149,29 @@ void DisplaySettings::rescan()
 		apply();
 	}
 	Q_EMIT changed();
+}
+
+void DisplaySettings::updateTouchPolling()
+{
+	// Off for two scans in a row: not the moment a touch is waking it.
+	const bool off = !m_device.isEmpty() && readInt(m_device + QStringLiteral("/bl_power"), 0) != 0;
+	const bool asleep = off && m_displayWasOff;
+	m_displayWasOff = off;
+	if (m_device.isEmpty())
+		return;
+	// The touch controller is on the backlight's I2C bus (gxtouch.dtbo).
+	const QString client = QFileInfo(m_device + QStringLiteral("/device")).canonicalFilePath();
+	if (client.isEmpty())
+		return;
+	const QDir bus(QFileInfo(client).absolutePath());
+	for (const QString &sibling : bus.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+		const QString file = bus.filePath(sibling) + QStringLiteral("/poll_interval_ms");
+		if (!QFileInfo::exists(file))
+			continue;
+		const int wanted = asleep ? touchPollAsleepMs : touchPollAwakeMs;
+		if (readInt(file, wanted) != wanted)
+			writeInt(file, wanted);
+	}
 }
 
 void DisplaySettings::load()
