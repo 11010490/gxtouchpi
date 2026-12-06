@@ -51,9 +51,10 @@ Cerbo; if it doesn't, the display goes back to the old one by itself.
 
 <div class="gx-feature" markdown>
 ![](images/feature-updates.webp)
-### Updates only you can sign
-It can fetch updates by itself once a day, and installs only ones signed with your YubiKey and your
-fingerprint: not even someone with your GitHub login can give it other software.
+### Only signed updates
+It can fetch updates by itself once a day, and installs only ones signed with a YubiKey key built
+into it: not even someone with the GitHub login can give it other software. You
+[decide whose updates](start/step-by-step.md#3-decide-who-may-update-the-display) it takes.
 </div>
 
 <div class="gx-feature" markdown>

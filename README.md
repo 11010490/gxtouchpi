@@ -30,9 +30,6 @@ the Cerbo:
 [Security](#security) · [Licences](#licences) ·
 [For developers](docs/developer.md)
 
-The same guide, with a tour of the manager, is on the website:
-**[11010490.github.io/gxtouchpi](https://11010490.github.io/gxtouchpi/)**.
-
 ## Parts list
 
 | Part | What to look for |

@@ -18,16 +18,18 @@
   --md-accent-fg-color: var(--gx-blue);
   --md-accent-fg-color--transparent: rgba(47, 111, 222, 0.1);
 }
-[data-md-color-scheme="default"] .md-typeset a { color: var(--gx-blue); }
 [data-md-color-scheme="slate"] { --md-default-bg-color: #17191d; }
 .md-header, .md-tabs { background-color: var(--gx-graphite); }
 
-/* Illustrations sit on their own light paper colour: round them off as cards. */
+/* Links and buttons in the illustrations' blue. */
 [data-md-color-scheme="default"] .md-typeset a:not(.md-button) { color: var(--gx-blue); }
 .md-typeset .md-button { color: var(--gx-blue); border-color: var(--gx-blue); }
 .md-typeset .md-button--primary,
 .md-typeset .md-button--primary:hover { background-color: var(--gx-blue); border-color: var(--gx-blue); color: #fff; }
 .md-typeset .md-button:not(.md-button--primary):hover { background-color: var(--gx-blue); color: #fff; }
+
+/* Illustrations sit on their own light paper colour: round them off as cards. */
+.md-typeset img[src$=".webp"] { border-radius: 0.6rem; }
 [data-md-color-scheme="slate"] .md-typeset img[src$=".webp"] { box-shadow: 0 0 0 1px #2e323a; }
 
 /* Home page hero. */

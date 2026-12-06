@@ -119,10 +119,10 @@ scripts in `scripts/`; steps that ask questions hand the terminal over
 
 ## The documentation site
 
-[11010490.github.io/gxtouchpi](https://11010490.github.io/gxtouchpi/), built
-with MkDocs Material (`mkdocs.yml`) and published by `.github/workflows/site.yml`
-on every push that changes it. `make site` builds it into `build/site` and fails
-on broken links; `make site-serve` previews it at http://127.0.0.1:8000.
+Not published at the moment: the site workflow (`.github/workflows/site.yml`) is
+switched off on GitHub, and the site is to be revisited. It is built with MkDocs
+Material (`mkdocs.yml`); `make site` builds it into `build/site` and fails on
+broken links, `make site-serve` previews it at http://127.0.0.1:8000.
 
 The guide pages are the README's `## ` sections: `website/hooks.py` splits it
 and rewrites its links, so the README stays the one copy (GitHub and the
