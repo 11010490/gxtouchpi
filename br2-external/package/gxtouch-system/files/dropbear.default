@@ -1,2 +1,4 @@
-# Key-based logins only.
-DROPBEAR_ARGS="-s"
+# Key-based logins only (password logins are also left out of the build, see
+# board/gxtouchpi/dropbear-localoptions.h); sessions idle for 10 minutes are
+# closed.
+DROPBEAR_ARGS="-s -I 600"

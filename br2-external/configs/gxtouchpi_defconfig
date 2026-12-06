@@ -106,9 +106,10 @@ BR2_PACKAGE_GXDISP_BACKLIGHT=y
 BR2_PACKAGE_GXTOUCH_OVERLAY=y
 BR2_PACKAGE_GXTOUCH_SYSTEM=y
 # gxtouch-system uses OpenSSH's ssh-keygen to check update signatures; SSH
-# itself is dropbear.
+# itself is dropbear, without password logins or forwarding.
 # BR2_PACKAGE_OPENSSH_CLIENT is not set
 # BR2_PACKAGE_OPENSSH_SERVER is not set
+BR2_PACKAGE_DROPBEAR_LOCALOPTIONS_FILE="$(BR2_EXTERNAL_GXTOUCHPI_PATH)/board/gxtouchpi/dropbear-localoptions.h"
 
 # SD card image: boot (vfat), system slots A and B (ext4, read-only), data
 # (ext4); see board/gxtouchpi/genimage.cfg.

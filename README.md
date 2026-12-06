@@ -583,7 +583,7 @@ last update that went back). To read them:
 | Area | What the display does |
 |---|---|
 | Network | A firewall drops every incoming connection except replies to the display's own, the network's address and name services, and SSH from the local network. It uses the internet only to fetch updates (HTTPS to GitHub). |
-| SSH | Only with the keys given when flashing; no passwords. Network updates also go over SSH, so only those keys can install a new system. |
+| SSH | Only with the keys given when flashing; password logins are not even built in. No forwarding (the display cannot be used as a way into the rest of the network), and sessions idle for 10 minutes are closed. Network updates also go over SSH, so only those keys can install a new system. To copy files to it, use `scp -O`: it has no SFTP. |
 | Updates | Two ways in: over SSH from the computer (`make update`), or fetched by the display itself. A fetched update is installed only if a YubiKey key built into the display signed it (with a fingerprint), and only if it is newer, so neither GitHub nor someone with the GitHub login can give the display other or older software. A display built unchanged trusts the project author's key: see [step 3](#3-decide-who-may-update-the-display). |
 | Cerbo connection | Encrypted (TLS). On the first connection the display remembers the Cerbo's certificate (it "pins" it), and from then on talks only to that Cerbo, encrypted: it never sends the password unencrypted, and another device posing as the Cerbo is refused. Pairing pins the certificate of the Cerbo's web server the same way. |
 | Programs | The parts that talk to the network and draw the screen run as their own unprivileged users in a sandbox, with a read-only system. |
