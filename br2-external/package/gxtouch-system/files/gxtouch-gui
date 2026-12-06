@@ -77,15 +77,40 @@ until hdmi_connected; do
 	waited=$((waited + 1))
 done
 
-# The backlight driver probes once the display's I2C devices answer.
-bl=
+# The GX Touch's touch controller and backlight MCU (gxtouch.dtbo, on the
+# HDMI I2C bus) are probed once at boot. A GX Touch that did not answer then
+# (powered after the Pi, or not ready yet) leaves them without a driver, and
+# the kernel does not try again: no touch, no brightness, no display-off. Ask
+# again until both answer.
+display_chips() {
+	for d in /sys/bus/i2c/devices/*; do
+		case $(tr -d '\0' < "$d/of_node/compatible" 2>/dev/null) in
+			edt,edt-ft5306 | victronenergy,gxdisp-backlight) echo "$d" ;;
+		esac
+	done
+}
+unbound_chips() {
+	for d in $(display_chips); do
+		[ -e "$d/driver" ] || echo "${d##*/}"
+	done
+}
 i=0
-while [ $i -lt 8 ]; do
-	for d in /sys/class/backlight/gxdisp-*; do
-		[ -e "$d/bl_power" ] && bl=$d && break 2
+while [ $i -lt 10 ]; do
+	missing=$(unbound_chips)
+	[ -z "$missing" ] && break
+	for c in $missing; do
+		echo "$c" > /sys/bus/i2c/drivers_probe 2> /dev/null || true
 	done
 	sleep 1
 	i=$((i + 1))
+done
+missing=$(unbound_chips)
+[ -z "$missing" ] || echo "the GX Touch's I2C devices do not answer ($missing): no touch or brightness. Check that the GX Touch's USB plug is in the Pi's USB port"
+[ $i -eq 0 ] || [ -n "$missing" ] || echo "the GX Touch's I2C devices answered after $i s"
+
+bl=
+for d in /sys/class/backlight/gxdisp-*; do
+	[ -e "$d/bl_power" ] && bl=$d && break
 done
 
 # gui-v2 reads these Venus "machine features" to blank the display; the gui
