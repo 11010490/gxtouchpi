@@ -575,6 +575,8 @@ last update that went back). To read them:
 - The display ties itself to the Cerbo on the first connection and then only
   talks to that Cerbo (see [Security](#security)).
 - The Pi's green LED goes off a few seconds after power-on, to save power.
+- When the display turns off, the Pi also stops sending it a picture; a
+  touch brings it back, lit about a third of a second later.
 
 ## Security
 

@@ -1,0 +1,82 @@
+From: gxtouchpi
+Subject: [PATCH] Switch the HDMI output off while the screen is blanked
+
+Blanking only switched the backlight off; the Pi kept sending a picture
+and the GX Touch kept its panel running. Off-grid that is power for
+nothing. The HDMI output (DPMS, through Qt's eglfs_kms screen) now
+follows the backlight: off after the backlight; on waking, on first and
+the backlight 300 ms later, once the panel has locked on to the picture
+(lit at once, its resynchronisation showed as a flicker).
+---
+--- a/src/screenblanker.cpp	2026-12-06 14:09:07.180931219 +1100
++++ b/src/screenblanker.cpp	2026-12-06 14:19:26.763646653 +1100
+@@ -4,6 +4,9 @@
+ */
+ 
+ #include <QDir>
++#include <QGuiApplication>
++#include <QScreen>
++#include <qpa/qplatformscreen.h>
+ #include <QFile>
+ #include <QQmlInfo>
+ #include <QRegularExpression>
+@@ -166,6 +169,22 @@
+ 	return m_blanked;
+ }
+ 
++#if !defined(VENUS_DESKTOP_BUILD)
++namespace {
++
++// The HDMI output (DPMS) follows the backlight: a remote GX Touch's panel
++// then has no picture to show while it is dark. On before the backlight
++// comes back, so the panel has synchronised by then.
++void setHdmiPower(bool on)
++{
++	QScreen *screen = QGuiApplication::primaryScreen();
++	if (screen && screen->handle())
++		screen->handle()->setPowerState(on ? QPlatformScreen::PowerStateOn : QPlatformScreen::PowerStateOff);
++}
++
++} // namespace
++#endif
++
+ void ScreenBlanker::setBlanked(bool blanked)
+ {
+ 	if (supported() && blanked != m_blanked) {
+@@ -174,17 +193,27 @@
+ 		m_blanked = blanked;
+ 		emit blankedChanged();
+ #else
+-		if (writeToFile(m_blankDevice, blanked ? 1 : 0)) {
+-			m_blanked = blanked;
+-			emit blankedChanged();
+-			if (blanked) {
+-				qInfo() << "ScreenBlanker: screen blanked";
+-			} else {
+-				qInfo() << "ScreenBlanker: screen unblanked";
++		if (blanked) {
++			if (!writeToFile(m_blankDevice, 1)) {
++				// this might occur if the user has connected some other HDMI display to a CerboGX.
++				qWarning() << "ScreenBlanker: unable to change screen blank status to" << blanked;
++				return;
+ 			}
++			setHdmiPower(false);
++			m_blanked = true;
++			emit blankedChanged();
++			qInfo() << "ScreenBlanker: screen blanked";
+ 		} else {
+-			// this might occur if the user has connected some other HDMI display to a CerboGX.
+-			qWarning() << "ScreenBlanker: unable to change screen blank status to" << blanked;
++			// The picture first; the backlight once the panel has locked on to
++			// it, so the panel's resynchronisation is not seen as a flicker.
++			setHdmiPower(true);
++			m_blanked = false;
++			emit blankedChanged();
++			qInfo() << "ScreenBlanker: screen unblanked";
++			QTimer::singleShot(300, this, [this] {
++				if (!m_blanked && !writeToFile(m_blankDevice, 0))
++					qWarning() << "ScreenBlanker: unable to switch the backlight on";
++			});
+ 		}
+ #endif
+ 	}
