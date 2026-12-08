@@ -96,10 +96,10 @@ fi
 
 echo
 sources=$("$ROOT/scripts/build-id.sh")
-built=$(cat "$TARGET/etc/gxtouch/build-id" 2> /dev/null || true)
+built=$(cat "$IMAGES/build-id" 2> /dev/null || true)
 line "Sources" "$sources$(case $sources in *-dirty*) echo " (uncommitted changes)" ;; esac)"
 if [ -z "$built" ]; then
-	line "Build" "none: make"
+	line "Build" "no finished build: make"
 	mark 1
 elif [ "$built" = "$sources" ]; then
 	line "Build" "of these sources"

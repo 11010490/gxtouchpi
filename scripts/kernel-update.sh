@@ -7,10 +7,12 @@
 #
 # Downloads the kernel tarball into .cache/dl/linux, where the build looks for
 # it, writes its commit into gxtouchpi_defconfig and its hash into
-# br2-external/patches/linux/linux.hash, and regenerates the trimmed kernel
-# configuration (kernel-config.sh). Then commit and build. A new kernel can
-# change the device tree on the boot partition, and then the build needs a
-# cable flash: versions.sh and publish-update.sh say so.
+# br2-external/patches/linux/linux.hash, regenerates the trimmed kernel
+# configuration (kernel-config.sh), and cleans the kernel and the backlight
+# module out of the build, which does not notice a kernel change by itself.
+# Then commit and build. A new kernel can change the device tree on the boot
+# partition, and then the build needs a cable flash: versions.sh and
+# publish-update.sh say so.
 
 set -euo pipefail
 
@@ -70,6 +72,16 @@ echo "Regenerating the kernel configuration for Linux $version"
 "$ROOT/scripts/kernel-config.sh"
 done=1
 rm -f "$DEFCONFIG.old" "$HASH_FILE.old"
+
+# Buildroot rebuilds neither the kernel nor the out-of-tree backlight module
+# (gxdisp-backlight) when the kernel version changes, and the old kernel's
+# modules would stay in the image (post-build.sh refuses that): start both
+# afresh; the build installs the new kernel's modules again.
+if [ -d "$ROOT/build/output" ]; then
+	echo "Cleaning the old kernel out of the build"
+	"$ROOT/scripts/build.sh" linux-dirclean gxdisp-backlight-dirclean > /dev/null
+	rm -rf "$ROOT/build/output/target/lib/modules"
+fi
 
 echo "The build now uses Raspberry Pi Linux $version (commit ${commit:0:12})."
 echo "Next: commit, make, then scripts/versions.sh (does the build still install over the network?)."

@@ -40,7 +40,7 @@ done
 
 image=$IMAGES/rootfs.ext4
 [ -r "$image" ] || die "no build in $IMAGES (run scripts/build.sh)" 2
-build=$(cat "$ROOT/build/output/target/etc/gxtouch/build-id")
+build=$(cat "$IMAGES/build-id" 2> /dev/null) || die "no finished build in $IMAGES (run scripts/build.sh)" 2
 boot_hash=$(cat "$IMAGES/boot-files.sha256")
 
 # accept-new: a newly flashed display's host key is recorded on first contact;

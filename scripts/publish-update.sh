@@ -130,7 +130,7 @@ if [ "$mode" = status ]; then
 	echo "foreign_signers=$(foreign_signers)"
 	echo "key_in_sources=$(yes_no key_listed "$SIGNERS_SRC")"
 	echo "key_in_build=$(yes_no key_listed "$SIGNERS")"
-	build=$(cat "$TARGET/etc/gxtouch/build-id" 2> /dev/null || true)
+	build=$(cat "$IMAGES/build-id" 2> /dev/null || true)
 	echo "build=$build"
 	if ! github_ok; then
 		echo "github=no"
@@ -212,7 +212,7 @@ fi
 
 image=$IMAGES/rootfs.ext4
 [ -r "$image" ] || die "no build in $IMAGES (run scripts/build.sh)" 2
-build=$(cat "$TARGET/etc/gxtouch/build-id")
+build=$(cat "$IMAGES/build-id" 2> /dev/null) || die "no finished build in $IMAGES (the last build failed? run scripts/build.sh)" 2
 cd "$ROOT"
 # Only what is on main and committed is published (as in auto-update.sh).
 [ "$(git branch --show-current)" = main ] && [ -z "$(git status --porcelain)" ] ||

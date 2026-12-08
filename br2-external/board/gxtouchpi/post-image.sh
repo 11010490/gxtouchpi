@@ -49,3 +49,6 @@ genimage \
 	--config "$BOARD_DIR/genimage.cfg"
 
 echo "SD card image: $BINARIES_DIR/gxtouchpi.img"
+# Last: the label of the finished image, which the scripts install and
+# publish (post-build.sh removes it when a build starts).
+cp "$TARGET_DIR/etc/gxtouch/build-id" "$BINARIES_DIR/build-id"

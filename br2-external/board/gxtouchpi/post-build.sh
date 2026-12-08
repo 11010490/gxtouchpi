@@ -22,6 +22,10 @@ fstab_add /dev/mmcblk0p4 /data ext4 rw,noatime,nofail,x-systemd.device-timeout=1
 mkdir -p "$TARGET_DIR/etc/gxtouch"
 "$BR2_EXTERNAL_GXTOUCHPI_PATH/../scripts/build-id.sh" > "$TARGET_DIR/etc/gxtouch/build-id"
 "$BR2_EXTERNAL_GXTOUCHPI_PATH/../scripts/build-id.sh" --time > "$TARGET_DIR/etc/gxtouch/build-time"
+# The finished image's label (images/build-id) goes until post-image.sh writes
+# it again: a build that fails from here on must not leave the old image
+# looking like this build to update-pi.sh and publish-update.sh.
+rm -f "$BINARIES_DIR/build-id"
 
 # No password logins; SSH uses keys from /boot/authorized_keys.
 sed -i 's/^root:[^:]*:/root:*:/' "$TARGET_DIR/etc/shadow"

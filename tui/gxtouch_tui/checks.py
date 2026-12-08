@@ -150,7 +150,7 @@ def build() -> BuildState:
         image=image if st else None,
         image_size=st.st_size if st else 0,
         image_time=datetime.fromtimestamp(st.st_mtime) if st else None,
-        built_id=read(TARGET / "etc/gxtouch/build-id"),
+        built_id=read(IMAGES / "build-id"),
         source_id=run([str(ROOT / "scripts/build-id.sh")]).out.strip(),
         built_venus=gui.get("VENUS_RELEASE", ""),
         source_venus=mk_value(GUI_MK, "VENUS_GUI_V2_VENUS_RELEASE"),

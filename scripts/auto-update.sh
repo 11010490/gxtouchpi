@@ -108,7 +108,7 @@ fi
 
 # 2. Build when the sources changed since the last build.
 want=$(scripts/build-id.sh)
-have=$(cat build/output/target/etc/gxtouch/build-id 2> /dev/null || true)
+have=$(cat build/output/images/build-id 2> /dev/null || true)
 if [ "$want" != "$have" ]; then
 	if [ "$(cat "$STATE/failed-build" 2> /dev/null)" = "$want" ]; then
 		log "build $want failed before; waiting for a source change"
