@@ -455,12 +455,15 @@ The display installs it within a day, or within 10 minutes of its next start
 (the manager's Display page can also make it look now). The published files contain no
 passwords or keys; those are only on the display's SD card. Signing needs you
 at the YubiKey: it does not work from a background job, so the computer's
-optional hourly job only reminds you.
+optional hourly job only reminds you. If the YubiKey isn't plugged in, it
+asks for it and waits; if signing or the upload fails, it offers to try again,
+and an upload that broke off is cleaned up on the next try.
 
 **A new computer:** copy the `gxtouchpi` folder and `~/.ssh` from the old one:
 the display only lets in the old SSH key (without it, flash by cable with the
 new key). `cd ~/.ssh && ssh-keygen -K` gets the signing key file back from the
-YubiKey. **A lost YubiKey:** delete `~/.ssh/id_ed25519_sk_rk_gxtouch-update`
+YubiKey; `scripts/publish-update.sh` offers to do that if the file is missing.
+**A lost YubiKey:** delete `~/.ssh/id_ed25519_sk_rk_gxtouch-update`
 and its `.pub`, remove the key's line from `update-signers`, create a key on
 another YubiKey (step 5 above), and install that build with `make update`,
 which goes over SSH and needs no YubiKey. A second YubiKey as a spare saves

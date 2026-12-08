@@ -24,8 +24,14 @@
 # fingerprint, so an update the Pi accepts cannot come from anyone else, even
 # with access to the GitHub account.
 #
+# Run in a terminal, it waits for the YubiKey to be plugged in, offers to get
+# the key file back from it and to log in to GitHub, and offers to try signing
+# and uploading again when they fail. An upload that broke off is removed and
+# done again on the next try (the display only fetches finished releases).
+#
 # Exit status: 0 published or published before, 1 failed, 2 not possible now
-# (no YubiKey or key, build not of a clean main).
+# (build not of a clean main; without a terminal also: no YubiKey, key or
+# GitHub login).
 
 set -euo pipefail
 
@@ -45,6 +51,25 @@ dir=
 die() { echo "publish-update.sh: $1" >&2; exit "${2:-1}"; }
 notify() { command -v notify-send > /dev/null && notify-send -a "GX Touch" "$1" "$2" 2> /dev/null || true; }
 yubikey_present() { grep -qx 1050 /sys/bus/usb/devices/*/idVendor 2> /dev/null; }
+interactive() { [ -t 0 ] && [ -t 2 ]; }
+# ask QUESTION: true unless answered no; false without a terminal.
+ask() {
+	local answer
+	interactive || return 1
+	read -r -p "$1 [Y/n] " answer || return 1
+	case $answer in [nN]*) return 1 ;; esac
+}
+# need_yubikey PURPOSE: wait for a YubiKey to be plugged in, or without a
+# terminal exit with status 2.
+need_yubikey() {
+	yubikey_present && return 0
+	interactive || die "plug in your YubiKey to $1" 2
+	echo "Plug in your YubiKey to $1 (waiting for it; Ctrl-C to stop)."
+	notify "Plug in your YubiKey" "To $1"
+	until yubikey_present; do sleep 1; done
+	sleep 1 # it starts up before it answers
+	echo "YubiKey found."
+}
 
 while [ $# -gt 0 ]; do
 	case $1 in
@@ -144,7 +169,7 @@ fi
 
 if [ "$mode" = new-key ]; then
 	[ ! -e "$key" ] || die "$key exists already"
-	yubikey_present || die "plug in your YubiKey" 2
+	need_yubikey "create the signing key on it"
 	echo "Creating the update signing key on your YubiKey: enter its PIN and touch the sensor when asked."
 	# resident: ssh-keygen -K gets the key file back from the YubiKey;
 	# verify-required: each signature needs your fingerprint (or the PIN).
@@ -171,17 +196,44 @@ cd "$ROOT"
 	die "only a build of a clean main is published (commit your changes, check out main)" 2
 [ "$(scripts/build-id.sh)" = "$build" ] ||
 	die "the build ($build) is not of these sources ($(scripts/build-id.sh)): run scripts/build.sh" 2
-[ -r "$key" ] || die "no signing key $key (--new-key to create one, or get it back from the YubiKey: cd ~/.ssh && ssh-keygen -K)" 2
-# A Pi running this build must accept the next update too.
-grep -qF "$(cut -d' ' -f2 "$key.pub")" "$SIGNERS" ||
-	die "build $build does not accept updates signed with $key: add it with --new-key, then build"
-
-if [ -z "$dir" ] && gh release view "$build" --repo "$REPO" > /dev/null 2>&1; then
+if [ -z "$dir" ] && ! github_ok; then
+	ask "Not logged in to GitHub (gh), which uploads the update. Log in now?" && gh auth login && github_ok ||
+		die "log in to GitHub first: gh auth login" 2
+fi
+# none, draft (an upload that broke off) or published
+release_state() {
+	gh release view "$build" --repo "$REPO" --json isDraft \
+		--jq 'if .isDraft then "draft" else "published" end' 2> /dev/null || echo none
+}
+if [ -z "$dir" ] && [ "$(release_state)" = published ]; then
 	echo "Build $build is published already."
 	exit 0
 fi
-if grep -q -- '-sk' "$key.pub" && ! yubikey_present; then
-	die "plug in your YubiKey to sign build $build" 2
+
+if [ ! -r "$key" ]; then
+	interactive || die "no signing key $key (--new-key to create one, or get it back from the YubiKey: cd ~/.ssh && ssh-keygen -K)" 2
+	echo "The signing key file $key is missing."
+	ask "Get it back from your YubiKey (it asks for the YubiKey's PIN)?" ||
+		die "no signing key $key (--new-key to create one)" 2
+	need_yubikey "get the signing key back from it"
+	keys=$(mktemp -d)
+	(cd "$keys" && ssh-keygen -K) || true
+	if [ -r "$keys/id_ed25519_sk_rk_$NS" ]; then
+		mv "$keys/id_ed25519_sk_rk_$NS" "$key"
+		mv "$keys/id_ed25519_sk_rk_$NS.pub" "$key.pub"
+	fi
+	rm -rf "$keys"
+	[ -r "$key" ] || die "this YubiKey has no update signing key (--new-key creates one)" 2
+	echo "Saved $key."
+fi
+# A Pi running this build must accept the next update too.
+grep -qF "$(cut -d' ' -f2 "$key.pub")" "$SIGNERS" ||
+	die "build $build does not accept updates signed with $key: add it with --new-key, then build"
+on_yubikey=no
+grep -q '^sk-' "$key.pub" && on_yubikey=yes
+if [ "$on_yubikey" = yes ] && ! yubikey_present; then
+	interactive || die "plug in your YubiKey to sign build $build" 2
+	echo "Plug in your YubiKey: it signs the update once the system is compressed."
 fi
 
 work=$(mktemp -d)
@@ -201,9 +253,17 @@ cat > "$work/update.txt" <<-EOF
 	zst_sha256=$(sha256sum < "$work/rootfs.ext4.zst" | cut -d' ' -f1)
 	boot_hash=$(cat "$IMAGES/boot-files.sha256")
 EOF
-echo "Signing build $build: touch your YubiKey's sensor when it blinks"
-notify "Sign the display update" "Touch your YubiKey's sensor to publish build $build"
-ssh-keygen -q -Y sign -f "$key" -n "$NS" "$work/update.txt"
+
+sign() {
+	rm -f "$work/update.txt.sig"
+	[ "$on_yubikey" = no ] || need_yubikey "sign build $build"
+	echo "Signing build $build: touch your YubiKey's sensor when it blinks"
+	notify "Sign the display update" "Touch your YubiKey's sensor to publish build $build"
+	ssh-keygen -q -Y sign -f "$key" -n "$NS" "$work/update.txt"
+}
+until sign; do
+	ask "Signing did not work (see above). Try again?" || die "build $build was not signed"
+done
 ssh-keygen -Y verify -f "$SIGNERS" -I "$NS" -n "$NS" -s "$work/update.txt.sig" < "$work/update.txt" > /dev/null ||
 	die "the signature does not check out against build $build's update keys"
 
@@ -213,7 +273,18 @@ if [ -n "$dir" ]; then
 	echo "Wrote build $build to $dir."
 	exit 0
 fi
-gh release create "$build" --repo "$REPO" --latest --title "$build (Venus OS $venus)" \
-	--notes "System for the GX Touch display (Venus OS $venus). The display installs it only if update.txt.sig checks out against its update keys. Contains Victron Energy's gui-v2: this code is based on Victron Energy code (licence: /opt/victronenergy/gui-v2/LICENSE.txt in the system). Licences and source code of the other components: see the project's README." \
-	"$work/rootfs.ext4.zst" "$work/update.txt" "$work/update.txt.sig" > /dev/null
+upload() {
+	if [ "$(release_state)" = draft ]; then
+		echo "Removing the upload of build $build that broke off before"
+		gh release delete "$build" --repo "$REPO" --yes > /dev/null || return 1
+	fi
+	echo "Uploading build $build"
+	gh release create "$build" --repo "$REPO" --latest --title "$build (Venus OS $venus)" \
+		--notes "System for the GX Touch display (Venus OS $venus). The display installs it only if update.txt.sig checks out against its update keys. Contains Victron Energy's gui-v2: this code is based on Victron Energy code (licence: /opt/victronenergy/gui-v2/LICENSE.txt in the system). Licences and source code of the other components: see the project's README." \
+		"$work/rootfs.ext4.zst" "$work/update.txt" "$work/update.txt.sig" > /dev/null
+}
+until upload; do
+	ask "Uploading did not work (see above). Try again (no new signature needed)?" ||
+		die "build $build was not published; run this again to publish it"
+done
 echo "Published build $build (Venus OS $venus): the Pi installs it within a day while connected to the Cerbo (restarting it, or its Display page's 'Check for a published update now', makes it look sooner)."
