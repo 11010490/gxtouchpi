@@ -100,6 +100,12 @@ foreign_signers() {
 	fi
 }
 
+# none, draft (an upload that broke off) or published
+release_state() {
+	gh release view "$build" --repo "$REPO" --json isDraft \
+		--jq 'if .isDraft then "draft" else "published" end' 2> /dev/null || echo none
+}
+
 if [ "$mode" = status ]; then
 	echo "repo=$REPO"
 	echo "key=$(yes_no test -r "$key")"
@@ -118,7 +124,7 @@ if [ "$mode" = status ]; then
 	echo "repo_mine=$(yes_no test "${REPO%%/*}" = "$(gh api user --jq .login 2> /dev/null)")"
 	echo "repo_exists=$(yes_no gh repo view "$REPO" --json name)"
 	echo "latest=$(gh release view --repo "$REPO" --json tagName --jq .tagName 2> /dev/null || true)"
-	echo "build_published=$(yes_no test -n "$build" -a -n "$(gh release view "$build" --repo "$REPO" --json tagName 2> /dev/null)")"
+	echo "build_published=$(yes_no test -n "$build" -a "$(release_state)" = published)"
 	exit 0
 fi
 
@@ -200,11 +206,6 @@ if [ -z "$dir" ] && ! github_ok; then
 	ask "Not logged in to GitHub (gh), which uploads the update. Log in now?" && gh auth login && github_ok ||
 		die "log in to GitHub first: gh auth login" 2
 fi
-# none, draft (an upload that broke off) or published
-release_state() {
-	gh release view "$build" --repo "$REPO" --json isDraft \
-		--jq 'if .isDraft then "draft" else "published" end' 2> /dev/null || echo none
-}
 if [ -z "$dir" ] && [ "$(release_state)" = published ]; then
 	echo "Build $build is published already."
 	exit 0
