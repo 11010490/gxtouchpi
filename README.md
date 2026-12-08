@@ -545,7 +545,7 @@ last update that went back). To read them:
 | Glitches, Wi-Fi drops, `supply voltage: TOO LOW` in `gxtouch-status` | The power supply or its cable is too weak for the Pi and the GX Touch. `gxtouch-status` also shows the CPU temperature (the Pi slows down from 80 °C). |
 | Every tap lands in the top-left corner (opens **Controls**) | The touch is not mapped to the screen. Report it as an issue, with the output of `ssh root@gxtouch.local cat /sys/class/input/input0/name` ([the cause](docs/developer.md#how-it-works)). |
 | Wi-Fi connects, then "Authentication timed out" | A wrong password, or a 5 GHz or WPA3-only network. |
-| Not reachable as `gxtouch.local` | The computer may not find `.local` names; use the display's IP address from your router. |
+| Not reachable as `gxtouch.local` | The display's Wi-Fi power saving makes it miss about half of the name queries, so a single try often fails. The manager and the scripts try the name again and fall back to the display's last address; for your own `ssh`, add to `~/.ssh/config`: `Host gxtouch.local` with `ProxyCommand /path/to/gxtouchpi/scripts/pi-connect.py %h %p` and `ProxyUseFdpass yes`. If the computer does not find `.local` names at all, use the display's IP address from your router. |
 | **Controls** says "No compatible devices found" | Normal for a Cerbo with nothing to control (inverter/charger modes, generator, switches). |
 | "Disconnected", then it reconnects | The Cerbo restarted or updated, or the network dropped. |
 | `gui-v2 ... is from vX` warning in the bridge log | The Cerbo runs another Venus OS release: [follow it](#when-the-cerbo-gets-a-new-venus-os-release). |

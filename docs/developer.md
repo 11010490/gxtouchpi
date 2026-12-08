@@ -48,12 +48,22 @@ Rebuild and reflash every few months for security fixes. The Pi Zero 2 W has
 no firmware chip to update: its boot firmware and the Wi-Fi firmware are on
 the SD card and come with the image.
 
+`scripts/versions.sh` (`make versions`) compares each with its newest
+version, and shows whether the build is published and what the display runs;
+`--apply` moves the build to the newest Venus OS and kernel. It runs only when
+you run it, also away from the display.
+
 | Part | Pinned in | Update to |
 |---|---|---|
 | Buildroot 2025.02 LTS (security fixes until March 2028) | `BR_VERSION`, `BR_SHA256` in `scripts/build.sh` | the latest 2025.02.x release |
-| Linux, Raspberry Pi 6.12 LTS | the tarball in `gxtouchpi_defconfig`, its hash in `br2-external/patches/linux/linux.hash` | the newest `rpi-6.12.y` commit, then run `scripts/kernel-config.sh` |
+| Linux, Raspberry Pi 6.12 LTS | the tarball in `gxtouchpi_defconfig`, its hash in `br2-external/patches/linux/linux.hash` | the newest `rpi-6.12.y` commit: `scripts/kernel-update.sh` (downloads it, sets both and runs `scripts/kernel-config.sh`) |
 | Boot firmware | `br2-external/buildroot-patches/0001-rpi-firmware-*.patch` | a [raspberrypi/firmware](https://github.com/raspberrypi/firmware) release built with a 6.12 kernel |
 | gui-v2 | `venus-gui-v2.mk` | the Cerbo's release (`scripts/venus-gui-version.sh`) |
+
+A new kernel can change the device tree on the boot partition. Displays then
+cannot install the build over the network and need a cable flash:
+`versions.sh` says so, and `publish-update.sh` asks before publishing such a
+build.
 
 The monthly vulnerability report (`.github/workflows/cve-report.yml`, one
 GitHub issue) shows when a rebuild fixes known vulnerabilities;
@@ -145,7 +155,7 @@ run it after changing the manager.
 |---|---|
 | `br2-external/` | Buildroot external tree: defconfig, board files (kernel configuration, image layout), packages (system services, firewall), Qt patch, `buildroot-patches/` for Buildroot itself |
 | `src/gxtouch-bridge/` | The MQTT bridge (C++/Qt), with unit tests (`make test`) |
-| `scripts/` | Build, flash, network updates (`update-pi.sh`, `publish-update.sh`, `auto-update.sh`), gui-v2 version sync, kernel configuration, bridge tests, vulnerability report, diagrams |
+| `scripts/` | Build, flash, network updates (`update-pi.sh`, `publish-update.sh`, `auto-update.sh`), versions (`versions.sh`, `kernel-update.sh`, gui-v2 version sync), kernel configuration, the SSH connector that finds the display (`pi-connect.py`), bridge tests, vulnerability report, diagrams |
 | `gxtouch`, `tui/` | The GX Touch manager (Python, Textual) over those scripts |
 | `docs/`, `mkdocs.yml`, `website/` | The documentation site: its own pages, images and screenshots, and the tools that build it |
 | `.github/workflows/` | Monthly vulnerability report, the documentation site |

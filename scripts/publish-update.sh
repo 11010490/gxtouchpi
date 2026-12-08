@@ -52,10 +52,15 @@ die() { echo "publish-update.sh: $1" >&2; exit "${2:-1}"; }
 notify() { command -v notify-send > /dev/null && notify-send -a "GX Touch" "$1" "$2" 2> /dev/null || true; }
 yubikey_present() { grep -qx 1050 /sys/bus/usb/devices/*/idVendor 2> /dev/null; }
 interactive() { [ -t 0 ] && [ -t 2 ]; }
-# ask QUESTION: true unless answered no; false without a terminal.
+# ask QUESTION [no]: true unless answered no (with "no": only if answered
+# yes); false without a terminal.
 ask() {
 	local answer
 	interactive || return 1
+	if [ "${2:-}" = no ]; then
+		read -r -p "$1 [y/N] " answer || return 1
+		case $answer in [yY]*) return 0 ;; *) return 1 ;; esac
+	fi
 	read -r -p "$1 [Y/n] " answer || return 1
 	case $answer in [nN]*) return 1 ;; esac
 }
@@ -105,6 +110,17 @@ release_state() {
 	gh release view "$build" --repo "$REPO" --json isDraft \
 		--jq 'if .isDraft then "draft" else "published" end' 2> /dev/null || echo none
 }
+latest_release() { gh release view --repo "$REPO" --json tagName --jq .tagName 2> /dev/null || true; }
+# The build's boot partition against the latest release's: same, different,
+# or empty (nothing published yet, or no build).
+boot_vs_latest() {
+	local latest old
+	latest=$(latest_release)
+	[ -n "$latest" ] && [ -r "$IMAGES/boot-files.sha256" ] || return 0
+	old=$(gh release download "$latest" --repo "$REPO" -p update.txt -O - 2> /dev/null | sed -n 's/^boot_hash=//p' || true)
+	[ -n "$old" ] || return 0
+	if [ "$old" = "$(cat "$IMAGES/boot-files.sha256")" ]; then echo same; else echo different; fi
+}
 
 if [ "$mode" = status ]; then
 	echo "repo=$REPO"
@@ -123,8 +139,9 @@ if [ "$mode" = status ]; then
 	echo "github=yes"
 	echo "repo_mine=$(yes_no test "${REPO%%/*}" = "$(gh api user --jq .login 2> /dev/null)")"
 	echo "repo_exists=$(yes_no gh repo view "$REPO" --json name)"
-	echo "latest=$(gh release view --repo "$REPO" --json tagName --jq .tagName 2> /dev/null || true)"
+	echo "latest=$(latest_release)"
 	echo "build_published=$(yes_no test -n "$build" -a "$(release_state)" = published)"
+	echo "boot_vs_latest=$(boot_vs_latest)"
 	exit 0
 fi
 
@@ -209,6 +226,14 @@ fi
 if [ -z "$dir" ] && [ "$(release_state)" = published ]; then
 	echo "Build $build is published already."
 	exit 0
+fi
+# A display only installs a fetched update over the network when its boot
+# partition stays the same (gxtouch-update --fetch); otherwise it waits for a
+# cable flash. A new kernel can change its device tree there.
+if [ -z "$dir" ] && [ "$(boot_vs_latest)" = different ]; then
+	echo "Build $build changes the boot partition (firmware, device tree or U-Boot) compared with the"
+	echo "published $(latest_release): displays cannot install it over the network, each needs a cable flash."
+	ask "Publish it anyway?" no || die "build $build was not published (it needs a cable flash)" 2
 fi
 
 if [ ! -r "$key" ]; then

@@ -4,6 +4,7 @@
 #
 #   scripts/venus-gui-version.sh          latest Venus OS release
 #   scripts/venus-gui-version.sh v3.90    a specific release
+#   scripts/venus-gui-version.sh --latest only print the latest release's name
 #
 # Reads the gui-v2 and venus-ui-themes revisions from that release's
 # meta-victronenergy recipes and rewrites the package versions here.
@@ -23,13 +24,22 @@ list_dir() { # repo path ref -> file names
 }
 raw() { curl -fsSL "https://raw.githubusercontent.com/$1/$2/$3"; }
 
-release=${1:-}
-if [ -z "$release" ]; then
-	# Newest image on the release feed, e.g. venus-image-raspberrypi2-20261022164917-v3.85.wic.gz
-	release=$(curl -fsSL https://updates.victronenergy.com/feeds/venus/release/images/raspberrypi2/ |
+# Newest image on the release feed, e.g. venus-image-raspberrypi2-20261022164917-v3.85.wic.gz
+latest_release() {
+	curl -fsSL https://updates.victronenergy.com/feeds/venus/release/images/raspberrypi2/ |
 		grep -o 'venus-image-raspberrypi2-[0-9]*-v[0-9][0-9.]*\.wic\.gz' |
-		sed 's/.*-\(v[0-9.]*\)\.wic\.gz$/\1/' | sort -uV | tail -n1)
-	[ -n "$release" ] || die "cannot determine the latest Venus OS release"
+		sed 's/.*-\(v[0-9.]*\)\.wic\.gz$/\1/' | sort -uV | tail -n1
+}
+
+release=${1:-}
+if [ -z "$release" ] || [ "$release" = --latest ]; then
+	latest=$(latest_release || true)
+	[ -n "$latest" ] || die "cannot determine the latest Venus OS release"
+	if [ "$release" = --latest ]; then
+		echo "$latest"
+		exit 0
+	fi
+	release=$latest
 fi
 echo "Venus OS $release"
 

@@ -13,10 +13,12 @@
 #   make flash           write the image to the Pi over USB (rpiboot)
 #   make update          update the Pi over the network (A/B system slots)
 #   make config          edit gxtouch.txt on the Pi over USB (rpiboot)
+#   make versions        newest Venus OS, kernel and Buildroot vs. the build,
+#                        the published update and the display (scripts/versions.sh)
 
 IMAGE := build/output/images/gxtouchpi.img
 
-.PHONY: all image test test-tui site site-serve site-screenshots flash update config clean
+.PHONY: all image test test-tui site site-serve site-screenshots flash update config versions clean
 
 all image:
 	scripts/build.sh
@@ -29,6 +31,9 @@ test:
 
 test-tui:
 	./gxtouch --test
+
+versions:
+	@scripts/versions.sh || true
 
 site:
 	scripts/site.sh

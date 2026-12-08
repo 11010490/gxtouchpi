@@ -45,8 +45,11 @@ boot_hash=$(cat "$IMAGES/boot-files.sha256")
 
 # accept-new: a newly flashed display's host key is recorded on first contact;
 # a changed one (reflashed with --full, another Pi) is still refused.
+# pi-connect.py retries the name, which the display's Wi-Fi power saving often
+# misses, and falls back to its last address.
 ssh_pi() {
 	ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o StrictHostKeyChecking=accept-new \
+		-o "ProxyCommand=$(printf %q "$ROOT/scripts/pi-connect.py") %h %p" -o ProxyUseFdpass=yes \
 		"root@$host" "$@"
 }
 # Run this build's gxtouch-update on the Pi, not the installed one, so a fix to
