@@ -3,8 +3,9 @@
 
     ssh -o ProxyUseFdpass=yes -o "ProxyCommand=scripts/pi-connect.py %h %p" root@gxtouch.local
 
-The display's Wi-Fi power saving makes it miss about half of the name queries
-(mDNS) for gxtouch.local, so a single lookup often fails. This looks the name
+Name lookups (mDNS) for gxtouch.local over Wi-Fi go unanswered now and then
+(with the display's Wi-Fi power saving, which is now off, about half of them),
+so a single lookup can fail. This looks the name
 up to three times, falls back to the last address that worked, connects, and
 hands the connection to ssh. ssh still checks the host key under the name, so
 another device at an old address is refused. update-pi.sh, versions.sh and the

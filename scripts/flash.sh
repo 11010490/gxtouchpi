@@ -8,6 +8,10 @@
 #   sudo scripts/flash.sh [options] [image]     write image (default: build output)
 #   sudo scripts/flash.sh --config [--set K=V]  only edit gxtouch.txt
 #   sudo scripts/flash.sh --restore             only undo gxtouch-rpiboot
+#   sudo scripts/flash.sh --logs DIR            only copy the display's saved logs,
+#                                               which system it starts and its
+#                                               settings (passwords hidden) into
+#                                               DIR; changes nothing on the card
 #
 # Options:
 #   --set KEY=VALUE        set a gxtouch.txt setting (repeatable), e.g. --set WIFI_SSID=Home
@@ -29,6 +33,7 @@ USBBOOT_COMMIT=9b8860abdca905ee72a8a0eb566eae5b4645f910
 USBBOOT=$ROOT/.cache/usbboot
 
 mode="write"
+logs_dir=
 image=$ROOT/build/output/images/gxtouchpi.img
 device=
 full=0
@@ -42,6 +47,7 @@ while [ $# -gt 0 ]; do
 	case $1 in
 		--config) mode=config ;;
 		--restore) mode=restore ;;
+		--logs) [ $# -ge 2 ] || die "--logs needs a directory"; mode=logs; logs_dir=$2; shift ;;
 		--full) full=1 ;;
 		-y) yes=1 ;;
 		--set) [ $# -ge 2 ] || die "--set needs KEY=VALUE"; settings+=("$2"); shift ;;
@@ -208,6 +214,32 @@ case $mode in
 	restore)
 		mount -t vfat "$boot_part" "$mnt"
 		restore_bootcode
+		;;
+	logs)
+		as_user mkdir -p "$logs_dir"
+		# Saved journal and kernel logs (gxtouch-bootlog) on the data
+		# partition, the last one; read-only, without replaying its journal.
+		mkdir -p "$work/data"
+		if mount -t ext4 -o ro,noload "$(partition "$device" 4)" "$work/data"; then
+			cp -r "$work/data/log/." "$logs_dir/" 2> /dev/null || echo "no saved logs on the card"
+			umount "$work/data"
+		else
+			echo "the data partition does not mount (damaged?): no saved logs" | tee "$logs_dir/data-partition.txt"
+		fi
+		# Which slot U-Boot starts, and the update trial: both copies of the
+		# U-Boot environment (fw_env.config); the one with the higher flag
+		# byte (after the CRC) is current.
+		for offset in $((0x100000)) $((0x120000)); do
+			dd if="$device" bs=16384 skip=$((offset / 16384)) count=1 status=none > "$work/env"
+			echo "copy at $offset, flag $(od -An -tu1 -j4 -N1 "$work/env" | tr -d ' ')"
+			tr '\0' '\n' < "$work/env" | grep -aoE '(BOOT_[A-Z_]+|GXTOUCH_[A-Z_]+)=.*' || true
+		done > "$logs_dir/uboot-env.txt"
+		# Settings, passwords hidden.
+		mount -t vfat -o ro "$boot_part" "$mnt"
+		sed -E 's/^([[:space:]]*[A-Z_]*PASSWORD[A-Z_]*[[:space:]]*=).+/\1(hidden)/' "$mnt/gxtouch.txt" \
+			> "$logs_dir/gxtouch.txt" 2> /dev/null || echo "no gxtouch.txt on the card"
+		[ -z "${SUDO_UID:-}" ] || chown -R "$SUDO_UID:$SUDO_GID" "$logs_dir"
+		echo "Copied to $logs_dir: $(cd "$logs_dir" && echo *)"
 		;;
 	config)
 		mount -t vfat -o "uid=${SUDO_UID:-0},gid=${SUDO_GID:-0}" "$boot_part" "$mnt"

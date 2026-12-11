@@ -15,6 +15,10 @@ RestartSec=2
 TimeoutStopSec=10
 # Same limit Venus OS applies to gui-v2 (softlimit -d).
 LimitDATA=768M
+# A message gui-v2 repeats in a loop must not push the rest of the boot out of
+# the RAM journal, which gxtouch-bootlog saves for diagnosing a failed boot.
+LogRateLimitIntervalSec=30s
+LogRateLimitBurst=300
 
 # video, input, render: KMS, touch and GPU; gxdisplay: blanking the backlight.
 User=gxgui

@@ -45,8 +45,8 @@ boot_hash=$(cat "$IMAGES/boot-files.sha256")
 
 # accept-new: a newly flashed display's host key is recorded on first contact;
 # a changed one (reflashed with --full, another Pi) is still refused.
-# pi-connect.py retries the name, which the display's Wi-Fi power saving often
-# misses, and falls back to its last address.
+# pi-connect.py retries the name, which goes unanswered now and then over
+# Wi-Fi, and falls back to its last address.
 ssh_pi() {
 	ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o StrictHostKeyChecking=accept-new \
 		-o "ProxyCommand=$(printf %q "$ROOT/scripts/pi-connect.py") %h %p" -o ProxyUseFdpass=yes \

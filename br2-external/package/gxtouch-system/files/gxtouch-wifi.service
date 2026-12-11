@@ -8,10 +8,12 @@ ConditionPathExists=/run/gxtouch/wpa_supplicant.conf
 
 [Service]
 ExecStart=/usr/sbin/wpa_supplicant -i wlan0 -D nl80211 -c /run/gxtouch/wpa_supplicant.conf
-# Power saving: the radio sleeps between the router's beacons. Tested 46 min
-# on the bench: no lost packets, 99% of replies within 0.1 s, the Cerbo
-# connection steady. Off-grid every milliamp counts.
-ExecStartPost=-/usr/sbin/iw dev wlan0 set power_save on
+# Power saving off (the driver turns it on): with it, the radio sleeps between
+# the router's beacons and misses much of the network's broadcast and
+# multicast traffic: about half of the mDNS queries on the bench, and after a
+# router restart the display stayed unreachable and could not find the Cerbo
+# (its SSDP and venus.local answers depend on the same traffic).
+ExecStartPost=-/usr/sbin/iw dev wlan0 set power_save off
 Restart=always
 RestartSec=5
 

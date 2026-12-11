@@ -79,8 +79,8 @@ SSH_OPTIONS = [
     # A newly flashed display is accepted on first contact; a changed key
     # (reflashed with --full, another Pi) is refused and shown on the Display page.
     "-o", "StrictHostKeyChecking=accept-new",
-    # Retries the name, which the display's Wi-Fi power saving often misses,
-    # and falls back to its last address (scripts/pi-connect.py).
+    # Retries the name, which goes unanswered now and then over Wi-Fi, and
+    # falls back to its last address (scripts/pi-connect.py).
     "-o", f"ProxyCommand={shlex.quote(str(ROOT / 'scripts' / 'pi-connect.py'))} %h %p",
     "-o", "ProxyUseFdpass=yes",
 ]

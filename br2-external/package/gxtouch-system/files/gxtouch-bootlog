@@ -33,6 +33,14 @@ touch /run/gxtouch/bootlog-started
 	for b in /sys/class/backlight/*; do
 		[ -e "$b/brightness" ] && echo "${b##*/}: brightness $(cat "$b/brightness") bl_power $(cat "$b/bl_power")"
 	done
+	# Whether the display is on the network and reaches the Cerbo.
+	echo "=== network"
+	ip -br addr
+	ip route
+	iw dev wlan0 link 2> /dev/null
+	iw dev wlan0 get power_save 2> /dev/null
+	echo "--- bridge status"
+	cat /run/gxtouch-bridge/status.json 2> /dev/null
 	echo "=== journalctl -b"
 	journalctl -b --no-pager -o short-monotonic
 	echo "=== dmesg"
