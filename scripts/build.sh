@@ -78,6 +78,15 @@ if [ ! -f "$OUT/.config" ] || [ "$defconfig" -nt "$OUT/.config" ]; then
 fi
 
 if [ $# -eq 0 ]; then
+	# Our packages' files/ are copied into the image at install time; a
+	# plain make does not notice changed ones, and an image labelled with
+	# sources it does not contain must not be built. Reinstalling them
+	# takes seconds.
+	pkgs=()
+	for dir in "$ROOT"/br2-external/package/*/files; do
+		pkgs+=("$(basename "$(dirname "$dir")")-rebuild")
+	done
+	br_make "${pkgs[@]}"
 	br_make
 else
 	br_make "$@"
