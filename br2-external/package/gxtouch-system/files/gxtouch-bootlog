@@ -35,7 +35,8 @@ touch /run/gxtouch/bootlog-started
 	done
 	# Whether the display is on the network and reaches the Cerbo.
 	echo "=== network"
-	ip -br addr
+	# busybox ip: no -br; plain forms only.
+	ip addr show wlan0
 	ip route
 	iw dev wlan0 link 2> /dev/null
 	iw dev wlan0 get power_save 2> /dev/null
